@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DPR Saathi</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><h1>DPR Saathi</h1><p>Checks highway DPR documents against each other</p></div>
+  <div class="actions">
+    <input type="file" id="files" multiple accept=".pdf,.xlsx,.xlsm" hidden>
+    <button id="upload">Upload documents</button>
+    <button id="sample" hidden>Check sample project</button>
+    <a id="export" class="button primary" href="/api/export.xlsx" hidden>Download Excel</a>
+  </div>
+</header>
+
+<div id="notice" role="status" hidden></div>
+
+<section id="empty" hidden>
+  <h2>Upload the documents of one project</h2>
+  <p>Add Schedules A to D, the TCS schedule, the Main Report, the Pavement Design Report (PDF) and the Cost Estimate (Excel). File names should say which document it is, for example "Schedule B.pdf".</p>
+  <p>Files stay on this computer.</p>
+</section>
+
+<main id="work" hidden>
+  <section class="road" aria-label="Observations along the road">
+    <div class="road-head"><span id="road-from"></span><span id="road-note"></span><span id="road-to"></span></div>
+    <div id="road"></div>
+  </section>
+
+  <div class="columns">
+    <section class="list" aria-label="Observations">
+      <div class="filters">
+        <div id="levels" role="group" aria-label="Severity"></div>
+        <div class="row">
+          <input id="search" type="search" placeholder="Search observations" aria-label="Search observations">
+          <select id="status" aria-label="Officer decision">
+            <option value="">All decisions</option><option value="Pending">Pending</option>
+            <option value="Accepted">Accepted</option><option value="Rejected">Rejected</option>
+          </select>
+        </div>
+      </div>
+      <ol id="items"></ol>
+    </section>
+    <section id="detail" class="detail" aria-live="polite"></section>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

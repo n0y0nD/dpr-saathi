@@ -1,0 +1,14 @@
+# NHAI sample DPR material must never be published (hackathon terms)
+data/
+output/
+models/
+submission/
+*.pdf
+*.xlsx
+*.pptx
+*.zip
+*.gguf
+.venv/
+__pycache__/
+.pytest_cache/
+.claude/
