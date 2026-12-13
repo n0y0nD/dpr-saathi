@@ -26,6 +26,7 @@ class Finding:
     action: str
     evidence: list[Evidence]
     reference: str = ""     # requirement relied upon
+    compare: list[list[str]] = field(default_factory=list)  # [source, value] pairs shown side by side
     id: str = ""
     status: str = "Pending officer review"
     remark: str = ""

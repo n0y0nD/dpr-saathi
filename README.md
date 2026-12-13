@@ -56,6 +56,15 @@ Put a [llama.cpp](https://github.com/ggml-org/llama.cpp) build in `models/llama/
 
 The tests build a small invented project, plant one error at a time and check that the right rule finds it. They also check that the clean project gives no observation.
 
+## Home page graphics
+
+The built files are included, so the app needs no build step and no internet. To change them:
+
+- 3D road: `cd web/road`, `npm install`, `npm run build`
+- Film: run `art/highway.py` in Blender (the commands are at the top of the file)
+
+The values shown in the 3D road are invented examples.
+
 ## Folders
 
 | Folder | Content |
@@ -66,6 +75,8 @@ The tests build a small invented project, plant one error at a time and check th
 | `engine/report` | Excel register |
 | `rules/rules.json` | Tolerances and requirement references |
 | `app` | Browser app |
+| `web/road` | Source of the 3D road on the home page (three.js) |
+| `art` | Blender script that makes the home page film |
 | `docs` | Technical documentation |
 
 ## Sample data

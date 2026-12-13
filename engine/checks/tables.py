@@ -37,7 +37,7 @@ def row_length(project: Project):
                 f"{short_title(t)}: chainages {ch(s.start)} to {ch(s.end)} give {num(s.span)} m, "
                 f"but the row states {num(got)} m (difference {num(diff)} m).",
                 "Confirm the correct chainage or length and revise the row, its total and the priced quantity.",
-                [ev_row(t, s.row)])
+                [ev_row(t, s.row)], [("Chainages give", f"{num(s.span)} m"), ("Row states", f"{num(got)} m")])
 
 
 @check
@@ -55,7 +55,7 @@ def row_total(project: Project):
                     f"{short_title(t)}: LHS {num(s.lhs or 0)} m + RHS {num(s.rhs or 0)} m = {num(want)} m, "
                     f"but the row total is {num(s.total)} m.",
                     "Correct the row total and re-check the table total.",
-                    [ev_row(t, s.row)])
+                    [ev_row(t, s.row)], [("LHS + RHS", f"{num(want)} m"), ("Row total", f"{num(s.total)} m")])
 
 
 @check
@@ -102,7 +102,8 @@ def table_total(project: Project):
             f"The {len(rows)} rows add up to {num(printed)}, but the table states {num(stated)} "
             f"(difference {num(stated - printed)}).",
             "Re-add the table and correct either the rows or the total.",
-            [ev_row(t, last), ev_row(t, rows[0].row, f"First of {len(rows)} rows; sum of rows = {num(printed)}")])
+            [ev_row(t, last), ev_row(t, rows[0].row, f"First of {len(rows)} rows; sum of rows = {num(printed)}")],
+            [("Rows add up to", num(printed)), ("Table states", num(stated))])
 
 
 @check
@@ -122,7 +123,8 @@ def continuity(project: Project):
                     f"{kind} of {abs(b.start - a.end)} m at Ch. {ch(a.end)}",
                     f"{short_title(t)}: one stretch ends at {ch(a.end)} and the next starts at {ch(b.start)}.",
                     "Correct the chainages so that the full length is covered once.",
-                    [ev_row(t, a.row), ev_row(t, b.row)])
+                    [ev_row(t, a.row), ev_row(t, b.row)],
+                    [("One stretch ends", ch(a.end)), ("Next one starts", ch(b.start))])
 
 
 @check
@@ -143,7 +145,8 @@ def wall_overlap(project: Project):
                         f"{short_title(t)}: {ch(a.start)} to {ch(a.end)} and {ch(b.start)} to {ch(b.end)} "
                         f"are both listed on the {side}, so {common} m is counted twice in the total.",
                         "Confirm whether two walls are intended. If not, delete the duplicate length.",
-                        [ev_row(t, a.row), ev_row(t, b.row)])
+                        [ev_row(t, a.row), ev_row(t, b.row)],
+                        [(f"Row {x.row.cells[0]}", f"{ch(x.start)} to {ch(x.end)}") for x in (a, b)])
 
 
 @check
@@ -157,7 +160,8 @@ def width_range(project: Project):
                     "VALUE_RANGE", "Major", f"Impossible width of {num(s.width)} m at Ch. {ch(s.start)}",
                     f"{short_title(t)}: the width column states {num(s.width)} m. Other rows of the table "
                     f"range from {num(min(same))} to {num(max(same))} m.",
-                    "Enter the correct carriageway width for this stretch.", [ev_row(t, s.row)])
+                    "Enter the correct carriageway width for this stretch.", [ev_row(t, s.row)],
+                    [("This row", f"{num(s.width)} m"), ("Other rows", f"{num(min(same))} to {num(max(same))} m")])
 
 
 @check
@@ -177,4 +181,4 @@ def one_side_rule(project: Project):
                     f"{short_title(t)}: {tcs} has a service road on one side only, but the row counts "
                     f"{num(s.lhs)} m on the LHS and {num(s.rhs)} m on the RHS.",
                     "Keep the length only on the side that has the service road and correct the total.",
-                    [ev_row(t, s.row)])
+                    [ev_row(t, s.row)], [(tcs, "One side only"), ("Row counts", "Both sides")])

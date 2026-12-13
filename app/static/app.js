@@ -16,8 +16,6 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const metres = (text) => { const m = /\b(\d{2,3})\+(\d{3})\b/.exec(text); return m ? +m[1] * 1000 + +m[2] : null; };
-const label = (m) => `${Math.floor(m / 1000)}+${String(m % 1000).padStart(3, "0")}`;
 const docLabel = (name) => (data.documents.find((d) => d.name === name) || {}).label || name;
 
 function notice(text, error = false) {
@@ -32,97 +30,120 @@ async function call(url, options) {
   return r.json();
 }
 
+const reviewed = () => data.findings.filter((f) => !f.status.startsWith("Pending")).length;
+const drawProgress = () => { $("progress").textContent = `${reviewed()} of ${data.findings.length} reviewed`; };
+const narrow = () => innerWidth <= 900;
+
 async function refresh() {
+  const was = data.running;
   data = await call("/api/state");
+  for (const id of ["upload", "again", "drop", "sample"]) $(id).disabled = data.running;
   $("sample").hidden = !data.sample;
-  $("upload").disabled = $("sample").disabled = data.running;
+  $("open").hidden = !data.findings.length;
   if (data.running) {
-    notice(`Checking documents: ${data.step}`);
+    $("step").textContent = data.step;
+    notice("");
     setTimeout(refresh, 900);
   } else if (data.error) notice(data.error, true);
-  else notice(data.missing.length ? `Not supplied: ${data.missing.join(", ")}. Checks that need these documents were skipped.` : "");
-  const has = data.findings.length > 0 && !data.running;
-  $("work").hidden = !has;
-  $("export").hidden = !has;
-  $("empty").hidden = has || data.running;
-  if (has) {
+  else notice("");
+  if (was && !data.running && !data.error) location.hash = "results";
+  route();
+}
+
+// Two pages in one: the home page, and #results once a review is done.
+function route() {
+  const results = location.hash === "#results" && data.findings.length > 0;
+  const before = $("results").hidden;
+  $("busy").hidden = !data.running;
+  $("results").hidden = data.running || !results;
+  $("home").hidden = data.running || results;
+  if (data.running) return;
+  if (results) {
     if (!data.findings.some((f) => f.id === current)) current = data.findings[0].id;
+    if (data.missing.length) notice(`Not supplied: ${data.missing.join(", ")}. Checks that need these documents were skipped.`);
+    if (before) { $("results").dataset.view = "list"; scrollTo(0, 0); }
     draw();
+    $("film").pause();
+  } else {
+    if (!before) scrollTo(0, 0);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) $("film").play().catch(() => {});
+    const target = /^#(checks|documents)$/.test(location.hash) && document.querySelector(location.hash);
+    if (target) target.scrollIntoView();
   }
 }
+addEventListener("hashchange", () => { if (!data.error) notice(""); route(); });
 
 function visible() {
   const q = $("search").value.trim().toLowerCase();
   const s = $("status").value;
   return data.findings.filter((f) => (!level || f.severity === level) && (!s || f.status.startsWith(s))
-    && (!q || `${f.id} ${f.title} ${f.detail} ${f.evidence.map((e) => e.doc).join(" ")}`.toLowerCase().includes(q)));
+    && (!q || `${f.id} ${f.title} ${f.detail} ${f.evidence.map((e) => docLabel(e.doc)).join(" ")}`.toLowerCase().includes(q)));
 }
 
 function draw() {
+  drawProgress();
   drawList();
-  drawRoad();
   drawDetail();
 }
 
 function drawList() {
   $("levels").replaceChildren(...["", ...LEVELS].map((l) => el("button", {
     type: "button", "aria-pressed": String(level === l),
-    onclick: () => { level = l; drawList(); drawRoad(); },
-  }, `${l || "All"} ${l ? data.findings.filter((f) => f.severity === l).length : data.findings.length}`)));
-  const rows = visible().map((f) => el("li", {}, el("button", {
+    onclick: () => { level = l; drawList(); $("items").scrollTop = 0; },
+  }, el("b", {}, String(l ? data.findings.filter((f) => f.severity === l).length : data.findings.length)), l || "All")));
+  const keep = $("items").scrollTop;
+  const shown = visible();
+  $("items").replaceChildren(...shown.map((f) => el("button", {
     type: "button", "aria-current": String(f.id === current), onclick: () => select(f.id),
-  }, el("span", { className: "meta" }, el("span", { className: `sev ${f.severity}` }, f.severity),
-    el("span", {}, f.status.startsWith("Pending") ? f.id : `${f.id}, ${f.status.split(" ")[0].toLowerCase()}`)), el("span", {}, f.title))));
-  $("items").replaceChildren(...(rows.length ? rows : [el("li", { className: "none" }, "No observation matches these filters.")]));
-}
-
-function drawRoad() {
-  const placed = visible().map((f) => ({ f, at: metres(f.title) })).filter((x) => x.at);
-  const all = data.findings.map((f) => metres(f.title)).filter(Boolean).sort((a, b) => a - b);
-  document.querySelector(".road").hidden = all.length < 2;
-  if (all.length < 2) return;
-  // ignore stray chainages far outside the project (they are findings themselves)
-  const mid = all[Math.floor(all.length / 2)];
-  const near = all.filter((m) => Math.abs(m - mid) < 80000);
-  const lo = Math.floor(near[0] / 1000) * 1000, hi = Math.ceil(near[near.length - 1] / 1000) * 1000;
-  $("road-from").textContent = `Km ${label(lo)}`;
-  $("road-to").textContent = `Km ${label(hi)}`;
-  const inside = placed.filter((x) => x.at >= lo && x.at <= hi);
-  $("road-note").textContent = `${inside.length} observations have a location on the road`;
-  $("road").replaceChildren(...inside.map(({ f, at }) => {
-    const b = el("button", { type: "button", title: `${f.severity}: ${f.title}`, className: f.severity + (f.id === current ? " on" : ""), onclick: () => select(f.id) });
-    b.setAttribute("aria-label", `${f.severity}: ${f.title}`);
-    b.style.left = `${1 + 98 * (at - lo) / (hi - lo)}%`;
-    return b;
-  }));
+  }, el("i", { className: `dot ${f.severity}`, title: f.severity }), f.title, el("span", {}, [...new Set(f.evidence.map((e) => docLabel(e.doc)))].join(", ")
+    + (f.status.startsWith("Pending") ? "" : `. ${f.status.split(" ")[0]}`)))));
+  if (!shown.length) $("items").append(el("p", { className: "none" }, "No observation matches these filters."));
+  $("items").scrollTop = keep;
 }
 
 function select(id) {
   current = id;
+  $("results").dataset.view = "detail";
   draw();
-  document.querySelector("#items [aria-current=true]")?.scrollIntoView({ block: "nearest" });
+  const item = document.querySelector("#items [aria-current=true]");
+  if (item && !narrow()) {
+    const box = $("items").getBoundingClientRect(), r = item.getBoundingClientRect();
+    if (r.top < box.top || r.bottom > box.bottom) $("items").scrollTop += r.top - box.top - box.height / 3;
+  }
+  scrollTo(0, 0);
 }
 
-function evidence(f, e, i) {
+// The value each document gives goes next to its page, when every value belongs to one of the pages shown.
+function valuesByDocument(f) {
+  const left = new Map(f.compare || []);
+  if (left.size < 2 || left.size !== f.compare.length) return null;
+  const values = f.evidence.map((e) => { const l = docLabel(e.doc), v = left.get(l); left.delete(l); return v; });
+  return left.size ? null : values;
+}
+
+function evidence(f, e, i, value) {
   const url = `/api/evidence/${f.id}/${i}`;
   const box = el("div");
-  const fig = el("figure", {}, el("figcaption", {},
-    el("span", {}, el("b", {}, docLabel(e.doc)), el("span", { className: "small" }, e.where)),
-    e.page ? el("a", { href: `${url}.png?full=1`, target: "_blank", rel: "noopener" }, "Open full page") : null), box);
+  const fig = el("figure", {}, el("figcaption", {}, el("b", {}, docLabel(e.doc)), value ? el("strong", {}, value) : null,
+    el("span", {}, e.where, e.page ? ". " : "", e.page ? el("a", { href: `${url}.png?full=1`, target: "_blank", rel: "noopener" }, "Open full page") : "")), box);
   if (e.page) box.append(el("img", { src: `${url}.png`, alt: `${e.where}: ${e.value}`, loading: "lazy" }));
   else {
     box.className = "cells";
+    box.append(el("p", { className: "quiet" }, "Opening the sheet"));
     call(`${url}.json`).then((c) => {
-      box.append(el("table", {}, el("tr", {}, el("th"), ...c.cols.map((l) => el("th", {}, l))),
+      box.replaceChildren(el("table", {}, el("tr", {}, el("th"), ...c.cols.map((l) => el("th", {}, l))),
         ...c.rows.map((r) => el("tr", { className: r.n === c.target[0] ? "hit" : "" }, el("th", {}, String(r.n)),
           ...r.cells.map((v, k) => el("td", { className: r.n === c.target[0] && c.cols[k] === c.target[1] ? "hit" : "" }, v))))));
-    }).catch((err) => box.append(el("p", {}, err.message)));
+    }).catch((err) => box.replaceChildren(el("p", {}, err.message)));
   }
   return fig;
 }
 
 function drawDetail() {
   const f = data.findings.find((x) => x.id === current);
+  const order = visible();
+  const at = order.findIndex((x) => x.id === current);
+  const go = (text, n) => el("button", { type: "button", disabled: !order[at + n] || at < 0, onclick: () => select(order[at + n].id) }, text);
   const remark = el("textarea", { value: f.remark, placeholder: "Remark (optional)" });
   remark.setAttribute("aria-label", "Officer remark");
   const decide = async (status) => {
@@ -130,12 +151,19 @@ function drawDetail() {
       Object.assign(f, await call(`/api/findings/${f.id}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, remark: remark.value }),
       }));
-      draw();
+      drawProgress();
+      drawList();
+      choices.replaceWith(choices = buttons());
     } catch (err) { notice(err.message, true); }
   };
-  const choice = (text, status) => el("button", { type: "button", className: f.status === status ? "on" : "", onclick: () => decide(status) }, text);
+  const choice = (text, status, kind) => el("button", {
+    type: "button", className: f.status === status ? "on" : f.status.startsWith("Pending") ? kind : "", onclick: () => decide(status),
+  }, f.status === status ? `${text}ed` : text);
+  const buttons = () => el("div", { className: "bar" }, choice("Accept", "Accepted by officer", "accept"), choice("Reject", "Rejected by officer", ""),
+    f.status.startsWith("Pending") ? null : el("button", { type: "button", onclick: () => decide("Pending officer review") }, "Undo"));
+  let choices = buttons();
 
-  const draftText = el("p", {}, f.ai_note || "The local AI model can word this observation as a query to the consultant. It cannot add facts: a draft with any number that is not in the evidence is rejected.");
+  const draftText = el("p", {}, f.ai_note || "A small AI model on this computer can write this observation as a query. If it adds a number that is not in the evidence, the draft is discarded.");
   const draftButton = el("button", { type: "button", disabled: data.ai !== "ready" }, f.ai_note ? "Write again" : "Draft query");
   draftButton.onclick = async () => {
     draftButton.disabled = true;
@@ -149,30 +177,45 @@ function drawDetail() {
     draftButton.textContent = "Write again";
   };
 
-  $("detail").replaceChildren(
-    el("div", {}, el("span", { className: `sev ${f.severity}` }, f.severity), el("span", { className: "small" }, `  ${f.id}`), el("h2", {}, f.title)),
-    el("p", {}, f.detail),
-    el("div", {}, el("h3", {}, "Suggested action"), el("p", {}, f.action)),
-    el("div", {}, el("h3", {}, "Requirement relied on"), el("p", {}, f.reference)),
-    el("div", { className: "evidence" }, el("h3", {}, "Evidence"), ...f.evidence.map((e, i) => evidence(f, e, i))),
+  const values = valuesByDocument(f);
+  $("detail").replaceChildren(...[
+    el("div", { className: "bar" }, el("i", { className: `dot ${f.severity}` }), el("span", {}, f.severity), el("span", { className: "quiet" }, f.id)),
+    el("h2", {}, f.title),
+    !values && f.compare && f.compare.length > 1 ? el("div", { className: "versus" }, ...f.compare.map(([source, value]) => el("div", {}, el("span", {}, source), el("strong", {}, value)))) : null,
+    el("div", { className: `evidence${f.evidence.length === 1 ? " one" : ""}` }, ...f.evidence.map((e, i) => evidence(f, e, i, values && values[i]))),
+    el("div", { className: "facts" },
+      el("div", {}, el("h3", {}, "What is wrong"), el("p", {}, f.detail)),
+      el("div", {}, el("h3", {}, "What to do"), el("p", {}, f.action)),
+      el("div", {}, el("h3", {}, "Requirement relied on"), el("p", {}, f.reference))),
     el("div", { className: "draft" }, el("h3", {}, "Query to consultant"), draftText,
-      data.ai === "off" ? el("span", { className: "small" }, "Local AI model is not installed. All checks work without it.") : draftButton),
-    el("div", { className: "decision" }, el("h3", {}, "Officer decision"), remark,
-      el("div", {}, choice("Accept", "Accepted by officer"), choice("Reject", "Rejected by officer"), choice("Keep pending", "Pending officer review")),
-      el("p", { className: "small" }, "This observation was generated by software. It is final only after an officer accepts it.")),
-  );
+      data.ai === "off" ? el("span", { className: "quiet" }, "The AI model is not installed. All checks work without it.") : draftButton),
+    el("div", { className: "decision" }, remark, choices, go("Previous", -1), go("Next", 1),
+      el("span", { className: "quiet" }, "Found by software. Final only after an officer accepts it.")),
+  ].filter(Boolean));
 }
 
-$("upload").onclick = () => $("files").click();
-$("files").onchange = async () => {
+async function send(files) {
   const body = new FormData();
-  for (const f of $("files").files) body.append("files", f);
-  $("files").value = "";
+  for (const f of files) body.append("files", f);
   notice("Uploading documents");
   try { await call("/api/review/upload", { method: "POST", body }); await refresh(); } catch (err) { notice(err.message, true); }
-};
+}
+$("upload").onclick = $("again").onclick = $("drop").onclick = () => $("files").click();
+$("files").onchange = () => { const files = [...$("files").files]; $("files").value = ""; if (files.length) send(files); };
+addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); if (!data.running && e.dataTransfer.files.length) send(e.dataTransfer.files); });
 $("sample").onclick = async () => {
   try { await call("/api/review/sample", { method: "POST" }); await refresh(); } catch (err) { notice(err.message, true); }
 };
-$("search").oninput = $("status").onchange = () => { drawList(); drawRoad(); };
-refresh().catch((err) => notice(err.message, true));
+$("search").oninput = $("status").onchange = () => drawList();
+$("back").onclick = () => { $("results").dataset.view = "list"; document.querySelector("#items [aria-current=true]")?.scrollIntoView({ block: "center" }); };
+
+// The 3D road loads only when the visitor comes near it. Without WebGL the three buttons still explain the checks.
+new IntersectionObserver(async ([e], seen) => {
+  if (!e.isIntersecting) return;
+  seen.disconnect();
+  try { (await import("./road.js")).start($("stage"), [...document.querySelectorAll("[data-view]:is(button)")]); } catch (err) { console.warn(err); }
+}, { rootMargin: "600px" }).observe($("stage"));
+
+refresh().catch((err) => { $("home").hidden = false; notice(err.message, true); });

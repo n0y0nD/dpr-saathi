@@ -5,7 +5,7 @@ import pymupdf
 
 from ..extract.pdf import CHAINAGE
 from ..model import Evidence, Project
-from .common import RULES, ch, check, col_letter, ev_cell, ev_row, ev_text, finding, locate, num, sheet, short_title, stretches
+from .common import RULES, ch, check, col_letter, doc_label, ev_cell, ev_row, ev_text, finding, locate, num, sheet, short_title, stretches
 
 TCS = re.compile(r"TCS-\d+[A-Z]?")
 
@@ -34,11 +34,13 @@ def tcs_between_documents(project: Project):
         if not match:
             yield finding("TCS_MATCH", "Major", f"Stretch {ch(s.start)} to {ch(s.end)} is not in the TCS Schedule",
                           f"Schedule B assigns {code}; the TCS Schedule has no stretch with these chainages.",
-                          "Align both documents.", [ev_row(t, s.row)])
+                          "Align both documents.", [ev_row(t, s.row)],
+                          [("Schedule B", code), ("TCS Schedule", "Not found")])
         elif match[1] != code:
             yield finding("TCS_MATCH", "Major", f"Different cross section at Ch. {ch(s.start)} to {ch(s.end)}",
                           f"Schedule B assigns {code}; the TCS Schedule assigns {match[1]}.",
-                          "Confirm the correct cross section.", [ev_row(t, s.row), ev_row(match[2], match[0].row)])
+                          "Confirm the correct cross section.", [ev_row(t, s.row), ev_row(match[2], match[0].row)],
+                          [("Schedule B", code), ("TCS Schedule", match[1])])
 
 
 @check
@@ -59,7 +61,8 @@ def tcs_vs_estimate(project: Project):
                           f"Schedule B stretches add up to {num(total[code])} m; the estimate uses {num(r[2])} m.",
                           "Use one length for quantities and schedule.",
                           [ev_row(t, s.row, f"{code}: sum of stretches = {num(total[code])} m"),
-                           ev_cell(project.book(), lane.name, i, "C", r[2])])
+                           ev_cell(project.book(), lane.name, i, "C", r[2])],
+                          [("Schedule B", f"{num(total[code])} m"), ("Cost Estimate", f"{num(r[2])} m")])
 
 
 @check
@@ -94,7 +97,8 @@ def table_tcs_label(project: Project):
                               f"{short_title(t)}: stretch {ch(s.start)} to {ch(s.end)} is labelled {named}. "
                               f"The cross section table assigns {named} to only {num(hit)} m of it and {main} to {num(wrong[main])} m.",
                               "Correct the cross section label or the chainage.",
-                              [ev_row(t, s.row), ev_row(ref[1], ref[0].row)])
+                              [ev_row(t, s.row), ev_row(ref[1], ref[0].row)],
+                              [("This table", f"{named} for {num(s.span)} m"), ("TCS table", f"{named} for {num(hit)} m")])
 
 
 def _layer(name: str) -> str:
@@ -207,9 +211,10 @@ def pavement_consistency(project: Project):
         yield finding("PAVEMENT_LAYER", "Critical" if any(v < base[0] for v, _ in others) else "Major",
                       f"{layer} thickness on the main carriageway ({section}) is not the same in all documents",
                       f"Schedule B requires {base[0]} mm. "
-                      + "; ".join(dict.fromkeys(f"{e.doc}: {v} mm" for v, e in others)) + "." + cost,
+                      + "; ".join(dict.fromkeys(f"{doc_label(e.doc)}: {v} mm" for v, e in others)) + "." + cost,
                       "Decide the approved thickness, then correct the design report, estimate and Schedule B together.",
-                      [base[1]] + [e for _, e in others])
+                      [base[1]] + [e for _, e in others],
+                      dict.fromkeys([("Schedule B", f"{base[0]} mm")] + [(doc_label(e.doc), f"{v} mm") for v, e in others]))
 
 
 @check
@@ -232,7 +237,8 @@ def manual_reference(project: Project):
                       "One clause names the two-laning manual IRC:SP:73 as the governing manual, while the project is "
                       "four-laning" + (f" and page {ev[1].page} of the same document refers to {ev[1].value}" if len(ev) > 1 else "")
                       + ". Two governing manuals create a contract dispute risk.",
-                      "Replace the reference with the four-laning manual IRC:SP:84.", ev)
+                      "Replace the reference with the four-laning manual IRC:SP:84.", ev,
+                      [(f"Page {page}", "IRC:SP:73, two-lane"), (f"Page {ev[-1].page}", "IRC:SP:84, four-lane")] if len(ev) > 1 else ())
 
 
 STATES = ["Assam", "Bihar", "Kerala", "Punjab", "Haryana", "Rajasthan", "Odisha", "Jharkhand", "Telangana", "Karnataka",
@@ -269,7 +275,8 @@ def foreign_content(project: Project):
                     yield finding("FOREIGN_CONTENT", "Major", f"Chainage {m[0]} is outside this project",
                                   f"The project runs from {ch(min(known))} to {ch(max(known))}. Text: \"...{around}...\"",
                                   "Check whether this passage was copied from another report and verify the data around it.",
-                                  [ev_text(pdf, page, m[0])])
+                                  [ev_text(pdf, page, m[0])],
+                                  [("Project", f"{ch(min(known))} to {ch(max(known))}"), ("Text says", m[0])])
 
 
 @check
@@ -322,4 +329,5 @@ def project_length(project: Project):
                 last = rows[-1]
                 yield finding("CHAINAGE_CONTINUITY", "Advisory", "Project length differs between Main Report and Schedule B",
                               f"Main Report: {v[1]} km. Schedule B cross section table: {total / 1000:.3f} km, ending at {ch(last[0].end)}.",
-                              "Use one length and one end chainage in all documents.", [ev_row(t, r), ev_row(last[2], last[0].row)])
+                              "Use one length and one end chainage in all documents.", [ev_row(t, r), ev_row(last[2], last[0].row)],
+                              [("Main Report", f"{v[1]} km"), ("Schedule B", f"{total / 1000:.3f} km")])

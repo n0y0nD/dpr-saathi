@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pymupdf
 
+from ..extract.classify import LABELS, classify
 from ..extract.pdf import chainages, number
 from ..model import Evidence, Finding, Row, Sheet, Table, Workbook
 
@@ -21,9 +22,10 @@ def check(fn):
     return fn
 
 
-def finding(code, severity, title, detail, action, evidence) -> Finding:
+def finding(code, severity, title, detail, action, evidence, compare=()) -> Finding:
     return Finding(code, severity, title, detail, action, evidence,
-                   reference=RULES["references"].get(code, ""))
+                   reference=RULES["references"].get(code, ""),
+                   compare=[[str(a), str(b)] for a, b in compare])
 
 
 def ch(metres: float) -> str:
@@ -57,6 +59,10 @@ def ev_text(pdf, page: int, value: str, where: str = "") -> Evidence:
         if hits:
             bbox = [round(v, 1) for v in hits[0]]
     return Evidence(pdf.name, f"page {page}" + (f", {where}" if where else ""), value, page=page, bbox=bbox)
+
+
+def doc_label(name: str) -> str:
+    return LABELS[classify(name)]
 
 
 def locate(pdf, page: int, *words: str) -> list[float] | None:

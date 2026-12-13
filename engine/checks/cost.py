@@ -3,7 +3,7 @@ import re
 
 from ..extract.pdf import number
 from ..model import Evidence, Project
-from .common import (RULES, chainage_column, check, ch, col_letter, ev_cell, ev_row, ev_text, finding, num, sheet, short_title, stretches)
+from .common import (RULES, chainage_column, check, ch, col_letter, doc_label, ev_cell, ev_row, ev_text, finding, num, sheet, short_title, stretches)
 from .structures import type_of
 
 UNITS = {"cum": "cum", "sqm": "sqm", "sqmt": "sqm", "sq.m.": "sqm", "rmt": "m", "kg": "kg", "mt": "mt", "nos": "no",
@@ -49,7 +49,8 @@ def arithmetic(project: Project):
                 if abs(q * rate - amt) > max(RULES["amount_tolerance_rs"], abs(amt) * 1e-5):
                     yield finding("BOQ_ARITHMETIC", "Major", f"Amount is not quantity x rate in sheet {s.name}, row {i}",
                                   f"{label}: {num(q)} x {num(rate)} = {num(q * rate)}, but the sheet shows {num(amt)}.",
-                                  "Correct the quantity, rate or formula.", [ev_cell(book, s.name, i, col_letter(c["amt"]), num(amt))])
+                                  "Correct the quantity, rate or formula.", [ev_cell(book, s.name, i, col_letter(c["amt"]), num(amt))],
+                                  [("Quantity x rate", num(q * rate)), ("Sheet shows", num(amt))])
                 if q < 0:
                     yield finding("BOQ_NEGATIVE", "Major", f"Negative quantity reduces the cost in sheet {s.name}",
                                   f"{label}: quantity is {num(q)} {r[c['unit']] if c['unit'] is not None else ''} "
@@ -62,7 +63,8 @@ def arithmetic(project: Project):
                 if abs(amt - total) > max(RULES["amount_tolerance_rs"], total * 1e-5):
                     yield finding("BOQ_ARITHMETIC", "Major", f"Sheet total is wrong in {s.name}",
                                   f"Items add up to Rs. {num(total)}, the sheet shows Rs. {num(amt)}.",
-                                  "Check the range of the SUM formula.", [ev_cell(book, s.name, i, col_letter(c["amt"]), num(amt))])
+                                  "Check the range of the SUM formula.", [ev_cell(book, s.name, i, col_letter(c["amt"]), num(amt))],
+                                  [("Items add up to", f"Rs. {num(total)}"), ("Sheet shows", f"Rs. {num(amt)}")])
                 break
 
 
@@ -93,7 +95,8 @@ def units(project: Project):
                                           f"{r[c['unit']]} at a rate of Rs. {num(r[c['rate']])}. Read literally, the rate is per {r[c['unit']]}.",
                                           f"Change the printed unit to {m[k + 1]}.",
                                           [ev_cell(book, s.name, i, col_letter(c["unit"]), f"{num(q)} {r[c['unit']]} @ {num(r[c['rate']])}"),
-                                           ev_cell(book, mes.name, j, col_letter(k + 1), f"{num(v)} {m[k + 1]}")])
+                                           ev_cell(book, mes.name, j, col_letter(k + 1), f"{num(v)} {m[k + 1]}")],
+                                          [("Measurement sheet", f"{num(v)} {m[k + 1]}"), ("Abstract sheet", f"{num(q)} {r[c['unit']]}")])
 
 
 @check
@@ -153,7 +156,8 @@ def recap_label(project: Project):
                     yield finding("BOQ_SUMMARY_LABEL", "Minor", f"Recap line ({key}) does not match its own formula label",
                                   f"'{r[1]}' gives Rs. {want / 1e7:.2f} crore by its label, the sheet shows Rs. {r[2] / 1e7:.2f} crore."
                                   + (f" The value is right if the label starts with {base} instead of {parts[0]}." if base else ""),
-                                  "Correct the label so that the total can be followed.", [ev_cell(book, s.name, i, "C", f"Rs. {num(r[2])}")])
+                                  "Correct the label so that the total can be followed.", [ev_cell(book, s.name, i, "C", f"Rs. {num(r[2])}")],
+                                  [("Label gives", f"Rs. {want / 1e7:.2f} crore"), ("Sheet shows", f"Rs. {r[2] / 1e7:.2f} crore")])
 
 
 @check
@@ -182,13 +186,18 @@ def main_report_cost(project: Project):
                 est, i = recap[key(label)]
                 if abs(est - value) > max(1000, est * 1e-5):
                     diffs.append((label, value, est, ev_row(t, r), i))
+    def crore(v, other):
+        # small differences vanish in crore, so show rupees instead
+        return f"Rs. {v / 1e7:,.3f} crore" if abs(v - other) >= 1e5 else f"Rs. {num(v)}"
+
     for label, value, est, ev, i in diffs:
         if "Sub Estimate" not in label and not re.match(r"Total (Civil Cost:|Project)", label):
             continue        # sub-totals only repeat the same differences
         severity = "Major" if abs(est - value) > est * RULES["major_cost_diff_pct"] / 100 else "Minor"
-        yield finding("COST_MATCH", severity, f"Cost differs between Main Report and estimate: {re.sub('Sub Estimate No. ', 'Item ', label)[:60]}",
+        yield finding("COST_MATCH", severity, f"Cost differs between Main Report and estimate: {re.sub('Sub Estimate No. ', 'Item ', label)[:60].rstrip(' :').replace(' :', ':')}",
                       f"Main Report: Rs. {num(value)}. Cost Estimate: Rs. {num(est)}. Difference Rs. {num(est - value)}.",
-                      "Update the Main Report from the final revision of the estimate.", [ev, ev_cell(book, s.name, i, "C", f"Rs. {num(est)}")])
+                      "Update the Main Report from the final revision of the estimate.", [ev, ev_cell(book, s.name, i, "C", f"Rs. {num(est)}")],
+                      [("Main Report", crore(value, est)), ("Cost Estimate", crore(est, value))])
 
 
 @check
@@ -209,7 +218,8 @@ def report_total_cost(project: Project):
                 yield finding("COST_MATCH", "Minor", f"Main Report states two total project costs (pages {table[1].page} and {page})",
                               f"The cost table gives Rs. {table[0]:.2f} crore; page {page} gives Rs. {m[1]} crore.",
                               "Use the final figure throughout the report.",
-                              [table[1], ev_text(pdf, page, m[1], "project summary")])
+                              [table[1], ev_text(pdf, page, m[1], "project summary")],
+                              [(f"Page {table[1].page}", f"Rs. {table[0]:.2f} crore"), (f"Page {page}", f"Rs. {m[1]} crore")])
 
 
 def _sum(pdf, pattern):
@@ -299,4 +309,5 @@ def quantities(project: Project):
         severity = "Minor" if pct <= RULES["quantity_tolerance_pct"] else "Major"
         yield finding("QUANTITY_MATCH", severity, f"{name}: schedule and estimate do not agree",
                       f"The schedule requires {num(a)} {u}; the estimate prices {num(q)} {u} ({pct:.0f}% difference).",
-                      "Confirm the quantity and correct the schedule or the estimate.", [e1, e2])
+                      "Confirm the quantity and correct the schedule or the estimate.", [e1, e2],
+                      [(doc_label(e1.doc), f"{num(a)} {u}"), ("Cost Estimate", f"{num(q)} {u}")])

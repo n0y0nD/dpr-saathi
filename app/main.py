@@ -165,7 +165,12 @@ def evidence_image(fid: str, n: int, full: bool = False):
             box = pymupdf.Rect(e["bbox"])
             page.draw_rect((box + (-3, -2, 3, 2)) * page.derotation_matrix, color=(0.80, 0.16, 0.12), width=1.4)
             if not full:
-                clip = pymupdf.Rect(page.rect.x0, box.y0 - 95, page.rect.x1, box.y1 + 70) & page.rect
+                clip = pymupdf.Rect(page.rect.x0, box.y0 - 95, page.rect.x1, box.y1 + 85) & page.rect
+                # leave out the blank side margins so the text reads larger
+                words = [pymupdf.Rect(w[:4]) * page.rotation_matrix for w in page.get_text("words")]
+                near = [w for w in words if w.y1 > clip.y0 and w.y0 < clip.y1] + [box]
+                clip.x0 = max(clip.x0, min(w.x0 for w in near) - 36)
+                clip.x1 = min(clip.x1, max(w.x1 for w in near) + 36)
         image = page.get_pixmap(dpi=150, clip=clip).tobytes("png")
     return Response(image, media_type="image/png")
 

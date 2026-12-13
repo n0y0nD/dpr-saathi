@@ -143,7 +143,8 @@ def estimate_vs_schedule(project: Project):
                               f"{p.type} at Ch. {ch(p.at)}: chainage differs by {abs(q.at - p.at)} m in the estimate",
                               f"Schedule B places it at {ch(p.at)}, the Cost Estimate at {ch(q.at)}. "
                               f"No other unmatched {p.type} is nearby, so these are taken as the same structure.",
-                              "Confirm the location and use one chainage in all documents.", [p.evidence, q.evidence])
+                              "Confirm the location and use one chainage in all documents.", [p.evidence, q.evidence],
+                              [("Schedule B", ch(p.at)), ("Cost Estimate", ch(q.at))])
                 continue
             near = min((q for b, q in enumerate(priced) if fam(q.type) == fam(p.type) and b not in used),
                        key=lambda q: abs(q.at - p.at), default=None)
@@ -152,7 +153,8 @@ def estimate_vs_schedule(project: Project):
                           f"{p.type} at Ch. {ch(p.at)} is not priced in the Cost Estimate",
                           f"Schedule B lists a {p.type} at {ch(p.at)}; no matching item was found within {tol} m." + extra,
                           "Add the structure to the estimate, correct its chainage, or delete it from Schedule B if dropped.",
-                          [p.evidence] + ([near.evidence] if near else []))
+                          [p.evidence] + ([near.evidence] if near else []),
+                          [("Schedule B", ch(p.at)), ("Cost Estimate", "Not found")])
             continue
         q = priced[match[a]]
         gap = abs(q.at - p.at)
@@ -167,7 +169,8 @@ def estimate_vs_schedule(project: Project):
                               f"{num(along_skew)} m, so both describe the same bridge: Schedule B appears to give the skew length "
                               f"and the estimate the square length.",
                               "State in Schedule B whether the span is measured square or along the skew.",
-                              [p.evidence, q.evidence])
+                              [p.evidence, q.evidence],
+                              [("Schedule B, along skew", f"{num(x)} m"), ("Cost Estimate, square", f"{num(y)} m")])
             elif abs(x - y) > RULES["span_tolerance_m"]:
                 note = ""
                 if q.area and q.width:
@@ -179,24 +182,28 @@ def estimate_vs_schedule(project: Project):
                               f"Schedule B: {show(p.parts)} m (total {num(x)} m). "
                               f"Cost Estimate: {show(q.parts)} m (total {num(y)} m).{note}",
                               "Confirm the span from the GAD, then align Schedule B and the estimate.",
-                              [p.evidence, q.evidence])
+                              [p.evidence, q.evidence],
+                              [("Schedule B", f"{show(p.parts)} m"), ("Cost Estimate", f"{show(q.parts)} m")])
             elif sorted(p.parts) != sorted(q.parts) and p.type != "Flyover":
                 yield finding("STRUCTURE_MATCH", "Minor",
                               f"{p.type} at Ch. {ch(p.at)}: span arrangement differs, total length is the same",
                               f"Schedule B: {show(p.parts)} m. Cost Estimate: {show(q.parts)} m.",
                               "Confirm the number of spans from the GAD. It changes piers and foundations.",
-                              [p.evidence, q.evidence])
+                              [p.evidence, q.evidence],
+                              [("Schedule B", f"{show(p.parts)} m"), ("Cost Estimate", f"{show(q.parts)} m")])
         if gap > 10 and not p.existing:
             yield finding("STRUCTURE_MATCH", "Minor",
                           f"{p.type} at Ch. {ch(p.at)}: chainage differs by {gap} m in the estimate",
                           f"Schedule B places it at {ch(p.at)}, the Cost Estimate at {ch(q.at)}.",
-                          "Use one chainage in all documents.", [p.evidence, q.evidence])
+                          "Use one chainage in all documents.", [p.evidence, q.evidence],
+                          [("Schedule B", ch(p.at)), ("Cost Estimate", ch(q.at))])
     for b, q in enumerate(priced):
         if b not in used:
             yield finding("STRUCTURE_MATCH", "Major",
                           f"{q.type} at Ch. {ch(q.at)} is priced but not in Schedule B",
                           f"The Cost Estimate prices a {q.type} at {ch(q.at)}; Schedule B has none within {tol} m.",
-                          "Add it to Schedule B if required, otherwise remove it from the estimate.", [q.evidence])
+                          "Add it to Schedule B if required, otherwise remove it from the estimate.", [q.evidence],
+                          [("Cost Estimate", ch(q.at)), ("Schedule B", "Not found")])
 
 
 @check
@@ -217,18 +224,21 @@ def report_vs_schedule(project: Project):
                 yield finding("STRUCTURE_MATCH", "Major",
                               f"{kind} at Ch. {ch(p.at)} is missing from the Main Report",
                               f"Schedule B lists it; the nearest {kind} in the Main Report is at {ch(near.at)}.",
-                              "Align the Main Report with Schedule B.", [p.evidence, near.evidence])
+                              "Align the Main Report with Schedule B.", [p.evidence, near.evidence],
+                              [("Schedule B", ch(p.at)), ("Main Report", "Not found")])
             elif p.parts and near.parts and abs(opening(p.parts) - opening(near.parts)) > RULES["span_tolerance_m"]:
                 yield finding("STRUCTURE_MATCH", "Major",
                               f"{kind} at Ch. {ch(p.at)}: span differs between Schedule B and the Main Report",
                               f"Schedule B: {show(p.parts)} m. Main Report: {show(near.parts)} m.",
                               "Confirm the span from the GAD and correct the wrong document.",
-                              [p.evidence, near.evidence])
+                              [p.evidence, near.evidence],
+                              [("Schedule B", f"{show(p.parts)} m"), ("Main Report", f"{show(near.parts)} m")])
             elif abs(near.at - p.at) > 10:
                 yield finding("STRUCTURE_MATCH", "Minor",
                               f"{kind} at Ch. {ch(p.at)}: chainage differs in the Main Report",
                               f"Schedule B: {ch(p.at)}. Main Report: {ch(near.at)}.",
-                              "Use one chainage in all documents.", [p.evidence, near.evidence])
+                              "Use one chainage in all documents.", [p.evidence, near.evidence],
+                              [("Schedule B", ch(p.at)), ("Main Report", ch(near.at))])
 
 
 @check
@@ -248,7 +258,8 @@ def schedule_a_counts(project: Project):
                               f"The summary on page {page} states {int(stated)}; the itemised table has {len(rows)} entries.",
                               "Correct the summary, or the table if an entry is wrong.",
                               [ev_text(pdf, page, f"No. of {label}", f"summary value {stated}"),
-                               ev_row(table, rows[-1], f"Last of {len(rows)} entries: " + " | ".join(rows[-1].cells))])
+                               ev_row(table, rows[-1], f"Last of {len(rows)} entries: " + " | ".join(rows[-1].cells))],
+                              [("Summary states", int(stated)), ("Table lists", len(rows))])
 
 
 WORDS = {"flyover": "Flyover", "major bridge": "Major Bridge", "minor bridge": "Minor Bridge", "lvup": "LVUP",
@@ -298,4 +309,4 @@ def proposed_counts(project: Project):
                           f"{kind}: {value} stated in {src}, {len(have)} itemised in Schedule B",
                           f"{ev.where} gives {value} proposed; the Schedule B tables list {len(have)}." + note,
                           "Reconcile the count and use the same number in every document.",
-                          [ev, have[-1].evidence])
+                          [ev, have[-1].evidence], [(src, value), ("Schedule B tables", len(have))])

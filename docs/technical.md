@@ -30,7 +30,7 @@ PDF and Excel files
 | Excel reading and writing | openpyxl |
 | Checks | Python, no machine learning |
 | Server | FastAPI, bound to 127.0.0.1 |
-| Interface | HTML, CSS and JavaScript without external libraries |
+| Interface | HTML, CSS and JavaScript; three.js for the 3D road on the home page. All files are served locally |
 | Local AI | llama.cpp with Qwen3 4B (4-bit) |
 
 ## 3. Extraction
