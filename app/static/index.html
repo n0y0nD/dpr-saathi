@@ -20,7 +20,12 @@
       <a href="#checks">What it checks</a>
       <a href="#documents">Documents needed</a>
     </nav>
-    <div class="say">
+    <div id="busy" class="say" hidden>
+      <h1>Checking the documents</h1>
+      <div class="lane" aria-hidden="true"></div>
+      <p id="step" role="status"></p>
+    </div>
+    <div id="intro" class="say">
       <h1>Find the mistakes in a highway DPR</h1>
       <p>Upload the project documents. DPR Saathi compares them and shows the exact page where two of them do not match.</p>
       <div class="actions">
@@ -60,15 +65,6 @@
     </div>
   </section>
 </div>
-
-<section id="busy" hidden>
-  <a class="logo" href="#"><img src="logo.svg" alt="">DPR Saathi</a>
-  <div>
-    <h2>Checking the documents</h2>
-    <div class="lane" aria-hidden="true"></div>
-    <p id="step" role="status"></p>
-  </div>
-</section>
 
 <div id="results" data-view="list" hidden>
   <aside aria-label="Observations">

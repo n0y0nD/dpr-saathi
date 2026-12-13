@@ -46,30 +46,35 @@ async function refresh() {
     setTimeout(refresh, 900);
   } else if (data.error) notice(data.error, true);
   else notice("");
-  if (was && !data.running && !data.error) location.hash = "results";
-  route();
+  if (was && !data.running && !data.error) history.pushState(null, "", "#results");
+  // fade from the home page into the results instead of jumping
+  if (was && !data.running && document.startViewTransition) document.startViewTransition(route);
+  else route();
 }
+
+let checking = false;
 
 // Two pages in one: the home page, and #results once a review is done.
 function route() {
   const results = location.hash === "#results" && data.findings.length > 0;
   const before = $("results").hidden;
   $("busy").hidden = !data.running;
+  $("intro").hidden = data.running;
   $("results").hidden = data.running || !results;
-  $("home").hidden = data.running || results;
-  if (data.running) return;
-  if (results) {
+  $("home").hidden = !$("results").hidden;
+  if (!$("results").hidden) {
     if (!data.findings.some((f) => f.id === current)) current = data.findings[0].id;
     if (data.missing.length) notice(`Not supplied: ${data.missing.join(", ")}. Checks that need these documents were skipped.`);
     if (before) { $("results").dataset.view = "list"; scrollTo(0, 0); }
     draw();
     $("film").pause();
   } else {
-    if (!before) scrollTo(0, 0);
+    if (!before || (data.running && !checking)) scrollTo(0, 0);
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) $("film").play().catch(() => {});
-    const target = /^#(checks|documents)$/.test(location.hash) && document.querySelector(location.hash);
+    const target = !data.running && /^#(checks|documents)$/.test(location.hash) && document.querySelector(location.hash);
     if (target) target.scrollIntoView();
   }
+  checking = data.running;
 }
 addEventListener("hashchange", () => { if (!data.error) notice(""); route(); });
 
