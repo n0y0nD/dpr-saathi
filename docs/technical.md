@@ -101,11 +101,10 @@ Measured on a laptop with a Ryzen 5 4600H processor, without using the graphics 
 | Sample DPR: 11 PDF files (650 pages, with the drawings) and 2 workbooks (34 visible sheets) | 2 to 3 minutes |
 | Observations on the sample set | 84: 4 Critical, 35 Major, 33 Minor, 12 Advisory |
 | Structures of Schedule B found on the plan and profile | 181 of 181 |
-| Upload of all 13 sample files (706 MB) in the browser | Review finished in about 2 minutes, same 84 observations |
+| The same 13 files (706 MB) uploaded in the browser | Same 84 observations |
 | Planted-error test (invented project, 40 error types) | 40 of 40 found |
-| OCR test: 13 schedule pages turned into pictures (200 dpi) | All 179 table rows found; 946 of 952 number cells read correctly |
+| OCR test: 13 schedule pages turned into pictures (200 dpi) | All 179 table rows found; 946 of 952 number cells read correctly; 3 to 8 seconds per page |
 | Review with Schedule D and the TCS Schedule as pictures | Same observations as with the original files |
-| OCR speed | About 3 to 8 seconds per page |
 | Clean invented project | 0 observations |
 | AI draft for one observation | About 17 seconds |
 
@@ -132,6 +131,5 @@ While reading the sample set by hand we also saw errors that the software does n
 2. More clauses of IRC and MoRTH, approved by NHAI.
 3. Measuring cross section drawings and the alignment file.
 4. OCR tests with real office scans.
-5. Comparison of two revisions of the same DPR.
+5. Comparison of two revisions of the same DPR, and a multi-user server with login and an audit trail.
 6. Learning from officer decisions: observations that are often rejected can be re-graded.
-7. Multi-user server with login and an audit trail.
