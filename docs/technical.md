@@ -89,10 +89,21 @@ The IRC limits are kept in `rules/rules.json` with their clause numbers. They ho
 
 - An observation is created only from values that were read from a document, and it always carries at least one page or cell reference.
 - The "requirement relied on" names the clause or arithmetic rule used. IRC limits are quoted only from the clauses listed in `rules/rules.json`.
-- The AI model receives one finished observation. Its draft is rejected if it contains any number that is not in the evidence. This guard covers numbers only, so the officer must still read the wording.
+- The language model receives one finished observation. Its draft is rejected if it contains any number that is not in the evidence. This guard covers numbers only, so the officer must still read the wording.
 - Every observation starts as "Pending officer review".
 
-## 6. Performance and accuracy
+## 6. AI models
+
+Both models are open, pre-trained and used as published. We did not train a model.
+
+| Model | Where it works | Guard |
+|---|---|---|
+| PP-OCRv4 text detection and recognition networks | Before the rules: reads scanned pages | Every value from a scanned page is marked for the officer |
+| Qwen3 4B language model (4-bit) | After the rules: drafts the query to the consultant | Drafts with a number that is not in the evidence are discarded |
+
+The language model drafted a query for each of the 39 Critical and Major observations of the sample. All 39 passed the number check. We read them against the observations: 34 were correct and 5 needed a change in wording. One left out an item of a long list, two asked to change only one of the two documents, and two explained the difference wrongly. The number check cannot find such mistakes, so the officer has to read each draft.
+
+## 7. Performance and accuracy
 
 Measured on a laptop with a Ryzen 5 4600H processor, without using the graphics card.
 
@@ -106,7 +117,7 @@ Measured on a laptop with a Ryzen 5 4600H processor, without using the graphics 
 | OCR test: 13 schedule pages turned into pictures (200 dpi) | All 179 table rows found; 946 of 952 number cells read correctly; 3 to 8 seconds per page |
 | Review with Schedule D and the TCS Schedule as pictures | Same observations as with the original files |
 | Clean invented project | 0 observations |
-| AI draft for one observation | About 17 seconds |
+| AI draft for one observation | About 15 seconds on average |
 
 The alignment (KMZ) file of the sample set and the presentation were not used. The pictures for the OCR test were clean; a poor scan will give more misread digits.
 
@@ -116,7 +127,7 @@ The planted errors were written by the same team as the rules. The result shows 
 
 While reading the sample set by hand we also saw errors that the software does not report yet, for example an administrative office name that does not belong to the project, a missing sub-estimate number, and a junction listed out of chainage order. A recall figure on real documents needs a list of known errors prepared by reviewers.
 
-## 7. Limitations
+## 8. Limitations
 
 - OCR can misread a character. In our test the degree sign was sometimes read as a zero (15° as 150) and some empty cells marked "-" were lost. Skewed or faint scans were not tested. Compare values from scanned pages with the original.
 - On drawings only the labels, boxes and level rows are read. The drawn lines are not measured, and a drawing that is itself a scan is not read. Cross section drawings are searched for text only.
@@ -125,7 +136,7 @@ While reading the sample set by hand we also saw errors that the software does n
 - The IRC checks cover the clauses listed in section 4, for plain and rolling terrain. They are not a full compliance check of the code.
 - The app has no login and is meant for one user on one computer.
 
-## 8. Future work
+## 9. Future work
 
 1. A list of checks that were skipped and why. Today the app only lists documents that were not supplied.
 2. More clauses of IRC and MoRTH, approved by NHAI.

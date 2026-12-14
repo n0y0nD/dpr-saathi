@@ -19,9 +19,11 @@ Built for NHAI Innovation Hackathon 8.0.
 
 Everything runs on one computer. No document is sent to the internet.
 
-## Why rules decide and AI only writes
+## AI reads and writes, rules decide
 
-A language model can misread a table or invent a number. Here, fixed rules compare the values, so the same documents always give the same result and each result can be checked by hand. The AI model only receives an observation that a rule has already found. If its draft contains a number that is not in the evidence, the draft is discarded.
+A language model can misread a table or invent a number. Here, fixed rules compare the values, so the same documents always give the same result and each result can be checked by hand.
+
+Two open AI models work around the rules. PP-OCRv4 neural networks read scanned pages before the check. Qwen3 4B drafts a query to the consultant after it. The language model only receives an observation that a rule has already found. If its draft contains a number that is not in the evidence, the draft is discarded.
 
 ## Run it
 
