@@ -66,6 +66,8 @@
     "BOQ_SUMMARY_LABEL": "Formula label must describe what the cell adds up",
     "COST_MATCH": "Main Report cost table vs Cost Estimate recapitulation",
     "QUANTITY_MATCH": "Quantity in Schedule B / Schedule C vs quantity priced in the Cost Estimate",
+    "TOLLING": "Internal consistency: Schedule C facilities must suit the tolling method in Schedule D",
+    "ONE_TOTAL": "Internal consistency: one report must state one total project cost",
     "COMPLETENESS": "Internal consistency: material listed in the document must be supplied",
     "DRAWING_MATCH": "Schedule B cl. 2.9 and 7.3 vs the structure boxes on the drawings",
     "CURVE_MATCH": "Curve Report vs the curve boxes on the drawing",

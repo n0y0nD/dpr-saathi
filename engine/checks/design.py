@@ -311,7 +311,8 @@ def tolling_method(project: Project):
                           f"{spec.name} page {free[0]} describes MLFF as tolling without conventional plazas.",
                           "State which toll plaza items still apply with MLFF and delete the others.",
                           [ev_text(pdf, page, "MLFF toll system shall be implemented" if "MLFF toll system shall be implemented" in text else "MLFF"),
-                           ev_text(pdf, page, m[0].split()[0] + " Booth"), ev_text(spec, free[0], free[1][0])])
+                           ev_text(pdf, page, m[0].split()[0] + " Booth"), ev_text(spec, free[0], free[1][0])],
+                          reference="TOLLING")
 
 
 @check

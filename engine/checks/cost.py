@@ -219,7 +219,8 @@ def report_total_cost(project: Project):
                               f"The cost table gives Rs. {table[0]:.2f} crore; page {page} gives Rs. {m[1]} crore.",
                               "Use the final figure throughout the report.",
                               [table[1], ev_text(pdf, page, m[1], "project summary")],
-                              [(f"Page {table[1].page}", f"Rs. {table[0]:.2f} crore"), (f"Page {page}", f"Rs. {m[1]} crore")])
+                              [(f"Page {table[1].page}", f"Rs. {table[0]:.2f} crore"), (f"Page {page}", f"Rs. {m[1]} crore")],
+                              reference="ONE_TOTAL")
 
 
 def _sum(pdf, pattern):

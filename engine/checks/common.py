@@ -22,9 +22,9 @@ def check(fn):
     return fn
 
 
-def finding(code, severity, title, detail, action, evidence, compare=()) -> Finding:
+def finding(code, severity, title, detail, action, evidence, compare=(), reference=None) -> Finding:
     return Finding(code, severity, title, detail, action, evidence,
-                   reference=RULES["references"].get(code, ""),
+                   reference=RULES["references"].get(reference or code, ""),
                    compare=[[str(a), str(b)] for a, b in compare])
 
 
