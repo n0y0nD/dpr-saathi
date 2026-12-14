@@ -2,6 +2,9 @@
 import re
 
 RULES = [
+    ("curve_report", r"curve report"),
+    ("plan_profile", r"plan\s*(&|and)\s*profile|\bp\s*&\s*p\b"),
+    ("furniture_drawing", r"road furniture"),
     ("tcs_schedule", r"tcs schedule"),
     ("tcs_drawings", r"\btcs\b|typical cross"),
     ("schedule_a", r"schedule[\s\-–]*a\b"),
@@ -15,6 +18,7 @@ RULES = [
 ]
 
 LABELS = {
+    "curve_report": "Curve Report", "plan_profile": "Plan and Profile", "furniture_drawing": "Road Furniture Drawing",
     "tcs_schedule": "TCS Schedule", "tcs_drawings": "TCS Drawings",
     "schedule_a": "Schedule A", "schedule_b": "Schedule B",
     "schedule_c": "Schedule C", "schedule_d": "Schedule D",

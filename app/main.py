@@ -29,8 +29,8 @@ SAMPLE = DATA / "raw"
 SAVED = DATA / "last_review.json"
 ALLOWED = {".pdf", ".xlsx", ".xlsm"}
 EXPECTED = [LABELS[k] for k in ("schedule_a", "schedule_b", "schedule_c", "schedule_d", "tcs_schedule",
-                                "main_report", "pavement_report", "cost_estimate")]
-MAX_BYTES = 200 * 1024 * 1024
+                                "main_report", "pavement_report", "cost_estimate", "plan_profile", "furniture_drawing", "curve_report")]
+MAX_MB = 600        # drawing sets with photographs are large
 
 state: dict = {"running": False, "step": "", "error": "", "findings": [], "documents": []}
 project = None
@@ -61,7 +61,8 @@ def run_review(folder: Path) -> None:
             state["step"] = text
         project = load(files_in(folder), progress)
         findings = [f.to_dict() for f in review(project, progress)]
-        state["documents"] = [{"name": d.name, "label": LABELS.get(d.kind, d.kind), "path": d.path, "pages": len(d.pages)}
+        state["documents"] = [{"name": d.name, "label": LABELS.get(d.kind, d.kind), "path": d.path, "pages": len(d.pages),
+                               "scanned": len(d.scanned)}
                               for d in project.pdfs] + \
                              [{"name": b.name, "label": LABELS[b.kind], "path": b.path,
                                "pages": sum(s.visible for s in b.sheets.values())} for b in project.books]
@@ -94,26 +95,29 @@ def review_sample():
 async def review_upload(files: list[UploadFile]):
     if state["running"]:
         raise HTTPException(409, "A review is already running.")
-    accepted = {}       # check every file before the previous upload is replaced
+    new = DATA / "uploads_new"      # every file is checked before the previous upload is replaced
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir(parents=True)
     for f in files:
         name = re.sub(r"[^\w\-. ()&–]", "_", Path(f.filename or "file").name)
         if Path(name).suffix.lower() not in ALLOWED:
             raise HTTPException(400, f"{name}: only PDF and Excel files can be reviewed.")
-        content = await f.read()
-        if len(content) > MAX_BYTES:
-            raise HTTPException(400, f"{name} is larger than 200 MB.")
-        accepted[name] = content
+        size = 0
+        with (new / name).open("wb") as out:
+            while part := await f.read(4 * 1024 * 1024):
+                size += len(part)
+                if size > MAX_MB * 1024 * 1024:
+                    raise HTTPException(400, f"{name} is larger than {MAX_MB} MB.")
+                out.write(part)
     shutil.rmtree(UPLOADS, ignore_errors=True)
-    UPLOADS.mkdir(parents=True)
-    for name, content in accepted.items():
-        (UPLOADS / name).write_bytes(content)
+    new.rename(UPLOADS)
     return start_review(UPLOADS)
 
 
 @app.get("/api/state")
 def get_state():
     return {**{k: state[k] for k in ("running", "step", "error", "findings")},
-            "documents": [{k: d[k] for k in ("name", "label", "pages")} for d in state["documents"]],
+            "documents": [{k: d.get(k, 0) for k in ("name", "label", "pages", "scanned")} for d in state["documents"]],
             "missing": sorted(set(EXPECTED) - {d["label"] for d in state["documents"]}) if state["documents"] else [],
             "sample": SAMPLE.exists(),
             "ai": "ready" if local_llm.ready() else "starting" if local_llm.available() else "off"}
@@ -166,12 +170,16 @@ def evidence_image(fid: str, n: int, full: bool = False):
             page.draw_rect((box + (-3, -2, 3, 2)) * page.derotation_matrix, color=(0.80, 0.16, 0.12), width=1.4)
             if not full:
                 clip = pymupdf.Rect(page.rect.x0, box.y0 - 95, page.rect.x1, box.y1 + 85) & page.rect
+            if not full and page.rect.width > 1000:     # a drawing: a small box, or the start of a long row
+                end = box.x1 + 170 if box.width < 400 else box.x0 + 330
+                clip = pymupdf.Rect(box.x0 - (170 if box.width < 400 else 10), box.y0 - 70, end, box.y1 + 70) & page.rect
+            elif not full:
                 # leave out the blank side margins so the text reads larger
                 words = [pymupdf.Rect(w[:4]) * page.rotation_matrix for w in page.get_text("words")]
                 near = [w for w in words if w.y1 > clip.y0 and w.y0 < clip.y1] + [box]
                 clip.x0 = max(clip.x0, min(w.x0 for w in near) - 36)
                 clip.x1 = min(clip.x1, max(w.x1 for w in near) + 36)
-        image = page.get_pixmap(dpi=150, clip=clip).tobytes("png")
+        image = page.get_pixmap(dpi=200 if clip and clip.width < 420 else 150, clip=clip).tobytes("png")
     return Response(image, media_type="image/png")
 
 

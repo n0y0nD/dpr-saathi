@@ -5,7 +5,9 @@ import re
 import pymupdf
 
 from ..model import PdfDoc, Row, Table
+from . import ocr
 from .classify import classify
+from .drawing import read_drawing
 
 CHAINAGE = re.compile(r"\b(\d{1,3})\s*\+\s*(\d{3})\b")
 NUMBER = re.compile(r"^-?[\d,]+(\.\d+)?$")
@@ -39,6 +41,15 @@ def _split(cells: list[str]) -> list[str]:
     return out
 
 
+def _with_times(cells: list[str]) -> list[str]:
+    """OCR also misses a lone 'x' between spans: 2 | - | 5.0 | 10.0 is 2 x 5.0 = 10.0."""
+    for i in range(1, len(cells) - 2):
+        a, b, c = number(cells[i - 1]), number(cells[i + 1]), number(cells[i + 2])
+        if cells[i] == "-" and a and b and c and cells[i - 1].isdigit() and a < 30 and abs(a * b - c) < 0.01:
+            cells[i] = "x"
+    return cells
+
+
 def _is_data(cells: list[str]) -> bool:
     if not cells:
         return False
@@ -63,10 +74,24 @@ def _title_above(lines, top: float, floor: float) -> str:
 
 def read_pdf(path: str) -> PdfDoc:
     doc = pymupdf.open(path)
-    pages = [p.get_text() for p in doc]
     name = os.path.basename(path)
+    scanned, unread = [], []
+    drawing = classify(name) in ("plan_profile", "furniture_drawing")
+    for pno in range(len(doc)):
+        if drawing or not ocr.is_scanned(doc[pno]):
+            continue
+        if not ocr.available():
+            unread.append(pno + 1)
+            continue
+        scanned.append(pno + 1)
+        doc.insert_pdf(ocr.read_page(doc[pno]), start_at=pno)      # only in memory, the file is not changed
+        doc.delete_page(pno + 1)
+    if drawing:
+        pages, labels, levels = read_drawing(doc)
+        return PdfDoc(name=name, kind=classify(name), path=path, pages=pages, labels=labels, levels=levels)
+    pages = [p.get_text() for p in doc]
     kind = classify(name, pages[0] if pages else "")
-    out = PdfDoc(name=name, kind=kind, path=path, pages=pages)
+    out = PdfDoc(name=name, kind=kind, path=path, pages=pages, scanned=scanned, unread=unread)
     if kind in ("tcs_drawings", "traffic_report"):      # only their text is used by the checks
         return out
     # running header lines repeat on most pages and are never table titles
@@ -94,6 +119,14 @@ def read_pdf(path: str) -> PdfDoc:
                 cells = _split([clean(c) for c in raw if clean(c)])
                 if _is_data(cells) or _is_total(cells):
                     started = True
+                    if pno in scanned and _is_data(cells):     # OCR misses the small dash of an empty cell
+                        filled = [clean(c) for c in raw if c is not None]
+                        while filled and not filled[-1]:
+                            filled.pop()
+                        if filled and not filled[0]:        # a lone serial number "1" is often missed
+                            last = rows[-1].cells[0] if rows else "0"
+                            filled[0] = str(int(last) + 1) if last.isdigit() else ""
+                        cells = _with_times(_split([c or "-" for c in filled]))
                 if not started:
                     header += cells
                 elif cells:

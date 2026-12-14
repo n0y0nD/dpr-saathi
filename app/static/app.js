@@ -139,6 +139,8 @@ function evidence(f, e, i, value) {
       box.replaceChildren(el("table", {}, el("tr", {}, el("th"), ...c.cols.map((l) => el("th", {}, l))),
         ...c.rows.map((r) => el("tr", { className: r.n === c.target[0] ? "hit" : "" }, el("th", {}, String(r.n)),
           ...r.cells.map((v, k) => el("td", { className: r.n === c.target[0] && c.cols[k] === c.target[1] ? "hit" : "" }, v))))));
+      const td = box.querySelector("td.hit");
+      if (td) box.scrollLeft = td.offsetLeft + td.offsetWidth / 2 - box.clientWidth / 2;     // bring the source cell into view
     }).catch((err) => box.replaceChildren(el("p", {}, err.message)));
   }
   return fig;

@@ -11,11 +11,11 @@ PDF and Excel files
         |
    Document type          file name, then opening text
         |
-   Extraction             tables, text, worksheet cells
+   Extraction             tables, text, worksheet cells, drawing labels, OCR
         |                 each value keeps page, row position or cell
    Project model          documents, tables, rows, sheets
         |
-   28 checks              rules and tolerances from rules/rules.json
+   36 checks              rules and tolerances from rules/rules.json
         |
    Observations           severity, evidence, requirement, action
         |
@@ -27,6 +27,7 @@ PDF and Excel files
 | Part | Technology |
 |---|---|
 | PDF reading | PyMuPDF |
+| Scanned pages | RapidOCR (ONNX), on the same computer |
 | Excel reading and writing | openpyxl |
 | Checks | Python, no machine learning |
 | Server | FastAPI, bound to 127.0.0.1 |
@@ -38,6 +39,10 @@ PDF and Excel files
 Ruled tables are read with their row positions. A table that continues on the next page is joined when its serial numbers continue, when only the total row is left, or when the header is repeated. Merged cells such as `1 12+000 13+000` are split again. Chainages are converted to metres.
 
 Worksheets are read from the values saved by Excel. Hidden sheets are skipped because they usually hold superseded work.
+
+**Drawings.** The plan and profile and the road furniture drawing are vector PDF files, so their labels are text with a position and a direction. The boxes follow the road and are tilted. Each label is turned into its own frame, and the lines of one box are then put together: structure type, chainage and span, or curve radius, superelevation and design speed. The rows of levels under the profile are read in the same way. Boxes that repeat on two sheets are counted once.
+
+**Scanned pages.** A page with almost no text that is covered by a picture, or whose letters are drawn as lines, is read with OCR. The words and the ruled lines of its tables are placed on a blank page of the same size in memory, and the normal table reader works on that page. Every value that comes from such a page is marked in the evidence.
 
 ## 4. Validation logic
 
@@ -58,16 +63,24 @@ Worksheets are read from the values saved by Excel. Hidden sheets are skipped be
 | Leftover content | Another state's name in the analysis, or chainages far outside the project |
 | Tolling | Barrier-free tolling together with a conventional toll plaza |
 | Estimate | Quantity x rate, sheet totals, negative quantities, units, broken formulas, duplicate items, formula labels |
+| Drawings | Type, chainage and span of each structure box against Schedule B |
+| Curve boxes | Radius, design speed and superelevation on the drawing against the curve report |
+| Level rows | Ground level that is a copy of the finished road level |
+| Design speed | Stretches below 100 km/h in the curve report against the list in Schedule D |
+| IRC:SP:84-2019 | Curve radius (Table 2.6), superelevation (cl. 2.9.3), extra width (Table 2.5), gradient (Table 2.8), distance between grade changes (cl. 2.9.6.1), underpass size (cl. 2.10.2) |
+| Sight distance | Length of vertical curves for Table 2.7, with the formulas of IRC:SP:23 |
 | Costs | Main Report cost table against the estimate recapitulation |
 | Quantities | Barriers, walls, stones, studs, blinkers and bus shelters in the schedules against the estimate |
 
 Structures are matched by type and nearest chainage, closest pairs first, within a tolerance. When a span differs, the check also compares the length measured along the skew. If `span / cos(skew)` explains the difference, the observation is reduced to Advisory, because both documents describe the same bridge.
 
+The IRC limits are kept in `rules/rules.json` with their clause numbers. They hold for plain and rolling terrain, so these checks run only when a project document states that terrain.
+
 ### Severity
 
 | Level | Used for |
 |---|---|
-| Critical | A contract or design requirement differs between documents, such as a pavement layer or the governing manual |
+| Critical | A contract or design requirement differs between documents, such as a pavement layer or the governing manual, or an absolute limit of the manual is crossed |
 | Major | A difference that changes scope, quantity or cost |
 | Minor | A small or local difference, or an error that does not change the result |
 | Advisory | A point to clarify, or a difference with a likely explanation |
@@ -75,7 +88,7 @@ Structures are matched by type and nearest chainage, closest pairs first, within
 ## 5. Keeping unsupported statements out
 
 - An observation is created only from values that were read from a document, and it always carries at least one page or cell reference.
-- The "requirement relied on" names the clause or arithmetic rule used. The software does not quote IRC or MoRTH limits that were not supplied to it.
+- The "requirement relied on" names the clause or arithmetic rule used. IRC limits are quoted only from the clauses listed in `rules/rules.json`.
 - The AI model receives one finished observation. Its draft is rejected if it contains any number that is not in the evidence. This guard covers numbers only, so the officer must still read the wording.
 - Every observation starts as "Pending officer review".
 
@@ -85,15 +98,19 @@ Measured on a laptop with a Ryzen 5 4600H processor, without using the graphics 
 
 | Measure | Result |
 |---|---|
-| Sample DPR: schedules, reports and cross sections (9 PDF files, 509 pages) and 1 workbook (32 visible sheets) | About 90 seconds |
-| Observations on the sample set | 71: 3 Critical, 28 Major, 32 Minor, 8 Advisory |
-| Planted-error test (invented project, 25 error types) | 25 of 25 found |
+| Sample DPR: 11 PDF files (650 pages, with the drawings) and 2 workbooks (34 visible sheets) | 2 to 3 minutes |
+| Observations on the sample set | 84: 4 Critical, 35 Major, 33 Minor, 12 Advisory |
+| Structures of Schedule B found on the plan and profile | 181 of 181 |
+| Planted-error test (invented project, 40 error types) | 40 of 40 found |
+| OCR test: 13 schedule pages turned into pictures (200 dpi) | All 179 table rows found; 946 of 952 number cells read correctly |
+| Review with Schedule D and the TCS Schedule as pictures | Same observations as with the original files |
+| OCR speed | About 3 to 8 seconds per page |
 | Clean invented project | 0 observations |
 | AI draft for one observation | About 17 seconds |
 
-The plan and profile and alignment files of the sample set, and the presentation, were not used.
+The alignment (KMZ) file of the sample set and the presentation were not used. The pictures for the OCR test were clean; a poor scan will give more misread digits.
 
-For the observations above, we compared the source values behind all 71 observations with the PDF pages and worksheet cells, and they were read correctly. This confirms the reading and the arithmetic. It does not confirm the engineering judgement: a highway engineer has not yet reviewed the list, and some differences may have a valid reason.
+For the observations above, we compared the source values behind all 84 observations with the PDF pages and worksheet cells, and they were read correctly. This confirms the reading and the arithmetic. It does not confirm the engineering judgement: a highway engineer has not yet reviewed the list, and some differences may have a valid reason.
 
 The planted errors were written by the same team as the rules. The result shows that each rule works; it does not predict the detection rate on another DPR.
 
@@ -101,19 +118,19 @@ While reading the sample set by hand we also saw errors that the software does n
 
 ## 7. Limitations
 
-- Scanned pages are not read. OCR is needed for them.
-- Drawings are not interpreted. Only their text is searched, and the plan and profile is not compared with the schedules.
+- OCR can misread a character. In our test the degree sign was sometimes read as a zero (15° as 150) and some empty cells marked "-" were lost. Skewed or faint scans were not tested. Compare values from scanned pages with the original.
+- On drawings only the labels, boxes and level rows are read. The drawn lines are not measured, and a drawing that is itself a scan is not read. Cross section drawings are searched for text only.
 - The pavement and quantity checks expect the usual NHAI schedule layout and common sheet names. A different layout can make a check skip silently instead of reporting an error.
 - The checks use the values saved in the workbook and do not recalculate formulas.
-- Compliance with IRC codes is checked only where the project documents themselves state the requirement.
+- The IRC checks cover the clauses listed in section 4, for plain and rolling terrain. They are not a full compliance check of the code.
 - The app has no login and is meant for one user on one computer.
 
 ## 8. Future work
 
 1. A list of checks that were skipped and why. Today the app only lists documents that were not supplied.
-2. OCR for scanned annexures.
-3. A clause library for IRC and MoRTH limits, prepared and approved by NHAI.
-4. Reading plan and profile and cross section drawings.
+2. More clauses of IRC and MoRTH, approved by NHAI.
+3. Measuring cross section drawings and the alignment file.
+4. OCR tests with real office scans.
 5. Comparison of two revisions of the same DPR.
 6. Learning from officer decisions: observations that are often rejected can be re-graded.
 7. Multi-user server with login and an audit trail.

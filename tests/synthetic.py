@@ -35,6 +35,19 @@ CLEAN = {
     "recap_total": 7000.0,
     "report_total": 7000,
     "stones": [35, 35],
+    # drawings and curve report
+    "drawn": [[14000, 2, 6.0], [22000, 3, 10.0], [33000, 1, 20.0]],
+    "ground": 98.0,         # existing ground level under the profile; the road level starts at 100
+    "curve_box": [10600, 300.0, 80, 7.0],
+    # start, end, radius, speed, superelevation, extra width
+    "alignment": [[10000, 10500, None, 100, None, None], [10500, 10700, 300, 80, 7, 0.6], [10700, 12000, None, 100, None, None],
+                  [12000, 12400, 900, 100, 5, None], [12400, 45000, None, 100, None, None]],
+    "radius_listed": True,
+    # chainage, grade in, grade out, shape, speed, curve length
+    "vertical": [[10000, None, 0.01, None, None, None], [11000, 0.01, -0.01, "Crest", 100, 300],
+                 [13000, -0.01, 0.02, "Sag", 100, 200], [45000, 0.02, None, None, None, None]],
+    "slow": [[10400, 10800]],
+    "scan": (),             # file names saved as pictures
 }
 
 
@@ -70,6 +83,32 @@ def write_pdf(path, build):
     doc.close()
 
 
+def photograph(path):
+    """Replace every page by a picture of itself, as a scanner would."""
+    out = pymupdf.open()
+    with pymupdf.open(path) as doc:
+        for page in doc:
+            new = out.new_page(width=page.rect.width, height=page.rect.height)
+            new.insert_image(new.rect, stream=page.get_pixmap(dpi=200).tobytes("jpeg", jpg_quality=70))
+    out.save(path)
+
+
+def curve_report(path, s):
+    station = lambda m: f"{m // 1000}+{m % 1000:03d}.00m"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Horizontal"
+    ws.append(["Horizontal Alignment Report"])
+    ws.append(["Sr. No.", "Radius", "Start Station", "End Station", "Design Speed", "Super Elevation", "Extra Widening"])
+    for i, (a, b, r, v, e, w) in enumerate(s["alignment"], 1):
+        ws.append([i, r and f"{r:.3f}m", station(a), station(b), f"{v} km/h", e, w])
+    ws = wb.create_sheet("Vertical")
+    ws.append(["Sr. No.", "PVI Station", "Grade In", "Grade Out", "Crest / Sag", "Design Speed", "Curve length"])
+    for i, (a, g1, g2, shape, v, length) in enumerate(s["vertical"], 1):
+        ws.append([i, station(a), g1, g2, shape, v and f"{v} km/h", length])
+    wb.save(path)
+
+
 def build(folder: Path, changes: dict | None = None) -> Path:
     s = copy.deepcopy(CLEAN)
     s.update(changes or {})
@@ -93,6 +132,8 @@ def build(folder: Path, changes: dict | None = None) -> Path:
         p.text(f"BC {s['bc']['schedule']}")
         p.text("DBM 50")
         p.text("5.3.2 Other")
+        if s["radius_listed"]:
+            p.text("Minimum radius of curves is restricted at Ch. 10+500.")
         p = Page(doc)
         p.text("B. Minor Bridge")
         p.table([["Sr. No.", "Design chainage", "Span arrangement", "Width"]]
@@ -129,6 +170,7 @@ def build(folder: Path, changes: dict | None = None) -> Path:
 
     def schedule_a(doc):
         p = Page(doc)
+        p.text("The alignment passes through plain and rolling terrain.")
         p.text("The Site includes the following Minor Bridges:")
         p.table([["Sr. No.", "Chainage", "Type"], [1, "14+100", "Box"], [2, "22+300", "Box"]], [50, 90, 90])
         p.text(f"No. of Minor Bridges {s['existing_stated']}")
@@ -143,10 +185,40 @@ def build(folder: Path, changes: dict | None = None) -> Path:
         p = Page(doc)
         p.text(f"The Manual of Specifications and Standards for {s['manual']} shall apply.")
         p.text("Annexure: IRC:SP:84-2019")
+        p.text("Deviation in design speed")
+        p.table([["Sr. No.", "From", "To", "Length (m)", "Speed (kmph)"]]
+                + [[i, ch(a), ch(b), b - a, "80 km/h"] for i, (a, b) in enumerate(s["slow"], 1)], [50, 80, 80, 80, 80])
+
+    def plan_profile(doc):
+        doc.new_page()
+        p = doc.new_page(width=1191, height=842)
+
+        def put(x, y, text):
+            p.insert_text((x, y), text, fontsize=6)
+        for i, (a, n, sp) in enumerate(s["drawn"]):
+            x = 60 + 300 * i
+            for k, line in enumerate(("TYPE: MNB", f"CHAINAGE: {ch(a)}", f"SPAN: {n}X{sp}m")):
+                put(x, 400 + 10 * k, line)
+            for k, (head, old, new) in enumerate((("STRUCTURE DETAIL", "EXISTING", "PROPOSED"), ("CHAINAGE", "----", ch(a)),
+                                                  ("TYPE", "----", "MNB"), ("PROPOSED", "----", "NEW CONS."),
+                                                  ("SPAN (NO. X SPAN)", "----", f"{n}X{sp} M"))):
+                for dx, text in ((0, head), (62, old), (96, new)):
+                    put(x + dx, 200 + 9 * k, text)
+        at, radius, speed, tilt = s["curve_box"]
+        for k, line in enumerate((f"HIP CH. {ch(at)}.50 KM", f"R = {radius:.3f} m", f"e(%) = {tilt}", f"Design Speed (V) = {speed} km/h")):
+            put(700, 100 + 7 * k, line)
+        for k, (name, level) in enumerate((("PRO. FRL", 100.0), ("ERL/EGL", 99.0), ("EGL AT 15 M FROM CL(LHS)", s["ground"]))):
+            put(40, 600 + 24 * k, name)
+            for i in range(30):
+                put(150 + 30 * i, 600 + 24 * k, f"{level + i * 0.05:.3f}")
 
     for name, fn in (("Schedule A", schedule_a), ("Schedule B", schedule_b), ("Schedule C", schedule_c), ("Schedule D", schedule_d),
-                     ("TCS Schedule", tcs_schedule), ("Main Report", report), ("Pavement Design Report", pavement)):
+                     ("TCS Schedule", tcs_schedule), ("Main Report", report), ("Pavement Design Report", pavement),
+                     ("Plan and Profile", plan_profile)):
         write_pdf(folder / f"{name}.pdf", fn)
+        if name in s["scan"]:
+            photograph(folder / f"{name}.pdf")
+    curve_report(folder / "Curve Report.xlsx", s)
 
     wb = openpyxl.Workbook()
     ws = wb.active

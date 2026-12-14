@@ -82,7 +82,7 @@ def locate(pdf, page: int, *words: str) -> list[float] | None:
 
 
 def ev_cell(book: Workbook, sheet: str, row: int, col: str, value) -> Evidence:
-    return Evidence(book.name, f"sheet '{sheet}', cell {col}{row}", str(value), sheet=sheet, cell=f"{col}{row}")
+    return Evidence(book.name, f"sheet '{sheet.strip()}', cell {col}{row}", str(value), sheet=sheet, cell=f"{col}{row}")
 
 
 def is_total(row: Row) -> bool:

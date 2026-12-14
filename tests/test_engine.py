@@ -4,6 +4,7 @@ import copy
 import pytest
 
 from engine.ai.local_llm import unsupported_numbers
+from engine.checks.geometry import needed_length
 from engine.extract.classify import classify
 from engine.run import files_in, load, review
 from tests.synthetic import CLEAN, build
@@ -46,6 +47,21 @@ PLANTED = {
     "broken formula": ({"formula": "#REF!"}, {"BOQ_FORMULA_ERROR"}),
     "report cost is old": ({"report_total": 9500}, {"COST_MATCH"}),
     "quantity not priced in full": ({"stones": [35, 20]}, {"QUANTITY_MATCH"}),
+    "span differs on the drawing": (changed("drawn", 1, 2, 12.0), {"DRAWING_MATCH"}),
+    "bridge missing on the drawing": ({"drawn": CLEAN["drawn"][:2]}, {"DRAWING_MATCH"}),
+    "extra bridge on the drawing": ({"drawn": CLEAN["drawn"][:2] + [[33000, 1, 20.0], [38000, 1, 9.0]]}, {"DRAWING_MATCH"}),
+    "bridge drawn at another place": (changed("drawn", 2, 0, 33200), {"DRAWING_MATCH"}),
+    "superelevation differs on the drawing": (changed("curve_box", 3, 5.0), {"CURVE_MATCH"}),
+    "radius differs on the drawing": (changed("curve_box", 1, 350.0), {"CURVE_MATCH"}),
+    "ground level copied from the road level": ({"ground": 100.0}, {"DRAWING_LEVELS"}),
+    "slow stretch not in Schedule D": ({"slow": [[20000, 20400]]}, {"SPEED_DEVIATION"}),
+    "radius below the absolute minimum": (changed("alignment", 1, 2, 230) | {"curve_box": [10600, 230.0, 80, 7.0]}, {"IRC_RADIUS"}),
+    "small radius not in Schedule B": ({"radius_listed": False}, {"IRC_RADIUS"}),
+    "too much superelevation": (changed("alignment", 3, 4, 7), {"IRC_SUPERELEVATION"}),
+    "no extra width on a sharp curve": (changed("alignment", 1, 5, None), {"IRC_WIDENING"}),
+    "too steep": (changed("vertical", 2, 2, 0.04), {"IRC_GRADIENT"}),
+    "gradient changes too soon": (changed("vertical", 2, 0, 11120), {"IRC_GRADE_CHANGE"}),
+    "vertical curve too short": (changed("vertical", 1, 5, 120), {"IRC_SIGHT"}),
 }
 
 
@@ -70,8 +86,23 @@ def test_planted_error_is_found(tmp_path, name):
 def test_same_bridge_measured_along_skew_is_only_advisory(tmp_path):
     # 60 degree skew: 10 m square length is 20 m along the skew
     found = run(tmp_path, {"minor": [[14000, 2, 10.0], [22000, 2, 10.0]], "minor_stated": 2,
-                           "minor_estimate": [[14000, 1, 10.0], [22000, 1, 10.0]], "minor_skew": 60})
+                           "minor_estimate": [[14000, 1, 10.0], [22000, 1, 10.0]], "minor_skew": 60,
+                           "drawn": [[14000, 2, 10.0], [22000, 2, 10.0]]})
     assert {(f.check, f.severity) for f in found} == {("STRUCTURE_MATCH", "Advisory")}
+
+
+def test_scanned_schedule_gives_the_same_result(tmp_path):
+    """Schedules that are only pictures are read with OCR: no false error, and a real one is still found."""
+    clean = run(tmp_path, {"scan": ("Schedule D", "TCS Schedule")})
+    assert {f.check for f in clean} == {"SCANNED_PAGE"}, [(f.check, f.title) for f in clean]
+    found = run(tmp_path, {"scan": ("TCS Schedule",), "tcs_other": changed("tcs", 5, 2, "TCS-1")["tcs"]})
+    assert "TCS_MATCH" in {f.check for f in found}
+
+
+def test_curve_length_for_sight_distance():
+    # IRC:SP:23: L = N S^2 / 9.6 on a crest, N S^2 / (1.5 + 0.035 S) in a sag
+    assert round(needed_length(100, 0.04, "crest")) == 540
+    assert round(needed_length(100, 0.06, "sag")) == 249
 
 
 def test_ai_draft_with_new_number_is_rejected():
@@ -80,6 +111,8 @@ def test_ai_draft_with_new_number_is_rejected():
 
 
 @pytest.mark.parametrize("name,kind", [("Schedule B (X).pdf", "schedule_b"), ("TCS Schedule.pdf", "tcs_schedule"),
-                                       ("Draft DPR Main Report.pdf", "main_report"), ("Cost Estimate.xlsx", "cost_estimate")])
+                                       ("Draft DPR Main Report.pdf", "main_report"), ("Cost Estimate.xlsx", "cost_estimate"),
+                                       ("X - Plan & Profile.pdf", "plan_profile"), ("Curve Reports.xlsx", "curve_report"),
+                                       ("Road Furniture Drawing.pdf", "furniture_drawing")])
 def test_document_type(name, kind):
     assert classify(name) == kind

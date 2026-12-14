@@ -9,6 +9,43 @@
   "max_road_width_m": 60,
   "four_lane_manual": "IRC:SP:84",
   "two_lane_manual": "IRC:SP:73",
+  "irc_geometry": {
+    "source": "IRC:SP:84-2019, plain and rolling terrain. Values copied from the printed code; change them here if the code is revised.",
+    "desirable_min_radius_m": 400,
+    "absolute_min_radius_m": 250,
+    "max_superelevation_small_radius_pct": 7,
+    "max_superelevation_pct": 5,
+    "widening_up_to_radius_m": 300,
+    "ruling_gradient_pct": 2.5,
+    "limiting_gradient_pct": 3.3,
+    "gradient_rounding_pct": 0.01,
+    "min_grade_change_spacing_m": 150,
+    "ruling_speed_kmph": 100,
+    "stopping_sight_m": {
+      "100": 180,
+      "80": 130,
+      "60": 90
+    },
+    "intermediate_sight_m": {
+      "100": 360,
+      "80": 260,
+      "60": 180
+    },
+    "underpass_m": {
+      "VUP": [
+        5.5,
+        20
+      ],
+      "LVUP": [
+        4.0,
+        12
+      ],
+      "SVUP": [
+        4.0,
+        7
+      ]
+    }
+  },
   "references": {
     "ROW_LENGTH": "Arithmetic: length = To chainage - From chainage of the same row",
     "ROW_TOTAL": "Arithmetic: total = LHS + RHS of the same row",
@@ -29,6 +66,18 @@
     "BOQ_SUMMARY_LABEL": "Formula label must describe what the cell adds up",
     "COST_MATCH": "Main Report cost table vs Cost Estimate recapitulation",
     "QUANTITY_MATCH": "Quantity in Schedule B / Schedule C vs quantity priced in the Cost Estimate",
-    "COMPLETENESS": "Internal consistency: material listed in the document must be supplied"
+    "COMPLETENESS": "Internal consistency: material listed in the document must be supplied",
+    "DRAWING_MATCH": "Schedule B cl. 2.9 and 7.3 vs the structure boxes on the drawings",
+    "CURVE_MATCH": "Curve Report vs the curve boxes on the drawing",
+    "DRAWING_LEVELS": "Internal consistency: ground level and finished road level are different surfaces",
+    "SPEED_DEVIATION": "IRC:SP:84-2019 cl. 2.2.2 (stretches below the ruling speed must be indicated in Schedule D)",
+    "IRC_RADIUS": "IRC:SP:84-2019 cl. 2.9.4, Table 2.6 (plain and rolling: desirable 400 m, absolute 250 m)",
+    "IRC_SUPERELEVATION": "IRC:SP:84-2019 cl. 2.9.3 (7 percent below the desirable minimum radius, otherwise 5 percent)",
+    "IRC_WIDENING": "IRC:SP:84-2019 cl. 2.7.2, Table 2.5 (extra width on curves up to 300 m radius)",
+    "IRC_GRADIENT": "IRC:SP:84-2019 cl. 2.9.6.2, Table 2.8 (plain and rolling: ruling 2.5, limiting 3.3 percent)",
+    "IRC_GRADE_CHANGE": "IRC:SP:84-2019 cl. 2.9.6.1 (no grade change within 150 m)",
+    "IRC_SIGHT": "IRC:SP:84-2019 cl. 2.9.5, Table 2.7; curve length from IRC:SP:23",
+    "IRC_UNDERPASS": "IRC:SP:84-2019 cl. 2.10.2 (minimum clearances at underpasses)",
+    "SCANNED_PAGE": "The page is a picture; its text was read with OCR"
   }
 }

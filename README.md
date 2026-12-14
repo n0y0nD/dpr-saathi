@@ -1,13 +1,16 @@
 # DPR Saathi
 
-DPR Saathi checks the documents of a highway Detailed Project Report (DPR) against each other. It reads the schedules, the reports and the cost estimate, finds values that do not agree, and shows the officer the exact page, table row or worksheet cell for each one.
+DPR Saathi checks the documents of a highway Detailed Project Report (DPR) against each other. It reads the schedules, the reports, the drawings and the cost estimate, finds values that do not agree, and shows the officer the exact page, table row or worksheet cell for each one.
 
 Built for NHAI Innovation Hackathon 8.0.
 
 ## What it does
 
-- Reads PDF schedules and reports, and the Excel cost estimate.
-- Runs 28 rule-based checks on arithmetic, chainages, cross sections, structures, pavement layers, quantities, costs and references.
+- Reads PDF schedules and reports, plan and profile drawings, the Excel cost estimate and the curve report.
+- Reads scanned pages with OCR on the same computer, and marks the values that come from them.
+- Runs 36 rule-based checks on arithmetic, chainages, cross sections, structures, pavement layers, quantities, costs and references.
+- Compares the structures and curves on the drawings with the schedules and the curve report.
+- Checks road geometry and underpass sizes against clauses of IRC:SP:84-2019.
 - Links every observation to its source and marks the row on the page image.
 - Grades each observation as Critical, Major, Minor or Advisory and suggests an action.
 - Lets the officer accept or reject each observation and add a remark.
@@ -69,11 +72,11 @@ The values shown in the 3D road are invented examples.
 
 | Folder | Content |
 |---|---|
-| `engine/extract` | PDF and Excel reading |
+| `engine/extract` | PDF, drawing, scan and Excel reading |
 | `engine/checks` | The checks |
 | `engine/ai` | Optional local model |
 | `engine/report` | Excel register |
-| `rules/rules.json` | Tolerances and requirement references |
+| `rules/rules.json` | Tolerances, IRC limits and requirement references |
 | `app` | Browser app |
 | `web/road` | Source of the 3D road on the home page (three.js) |
 | `art` | Blender script that makes the home page film |

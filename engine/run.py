@@ -50,6 +50,11 @@ def review(project: Project, progress=lambda text: None) -> list[Finding]:
                 seen.add(key)
                 found.append(f)
     found.sort(key=lambda f: (SEVERITIES.index(f.severity), f.check, f.evidence[0].page or 0))
+    scans = {(d.name, p) for d in project.pdfs for p in d.scanned}
+    for f in found:
+        for e in f.evidence:
+            if (e.doc, e.page) in scans and "scanned" not in e.where:
+                e.where += " (read from a scanned page)"
     for i, f in enumerate(found, 1):
         f.id = f"OBS-{i:03d}"
     return found

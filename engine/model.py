@@ -56,12 +56,28 @@ class Table:
 
 
 @dataclass
+class Label:
+    """A box on a drawing that names a structure or a curve."""
+    kind: str               # "structure" or "curve"
+    source: str             # "plan" or "profile"
+    at: float               # chainage in metres
+    page: int
+    bbox: list[float]
+    text: str
+    data: dict = field(default_factory=dict)
+
+
+@dataclass
 class PdfDoc:
     name: str
     kind: str               # schedule_a, schedule_b, main_report, ...
     path: str
     pages: list[str]        # text per page
     tables: list[Table] = field(default_factory=list)
+    labels: list[Label] = field(default_factory=list)
+    levels: list[dict] = field(default_factory=list)     # level rows under the profile, per page
+    scanned: list[int] = field(default_factory=list)     # pages read with OCR
+    unread: list[int] = field(default_factory=list)      # image pages that could not be read
 
 
 @dataclass
@@ -87,5 +103,5 @@ class Project:
     def pdf(self, kind: str) -> PdfDoc | None:
         return next((d for d in self.pdfs if d.kind == kind), None)
 
-    def book(self) -> Workbook | None:
-        return next(iter(self.books), None)
+    def book(self, kind: str = "cost_estimate") -> Workbook | None:
+        return next((b for b in self.books if b.kind == kind), None)
