@@ -85,13 +85,15 @@ Measured on a laptop with a Ryzen 5 4600H processor, without using the graphics 
 
 | Measure | Result |
 |---|---|
-| Sample DPR set: 9 PDF files (509 pages) and 1 workbook (32 visible sheets) | About 90 seconds |
+| Sample DPR: schedules, reports and cross sections (9 PDF files, 509 pages) and 1 workbook (32 visible sheets) | About 90 seconds |
 | Observations on the sample set | 71: 3 Critical, 28 Major, 32 Minor, 8 Advisory |
 | Planted-error test (invented project, 25 error types) | 25 of 25 found |
 | Clean invented project | 0 observations |
 | AI draft for one observation | About 17 seconds |
 
-For the sample set, we compared the source values behind all 71 observations with the PDF pages and worksheet cells, and they were read correctly. This confirms the reading and the arithmetic. It does not confirm the engineering judgement: a highway engineer has not yet reviewed the list, and some differences may have a valid reason.
+The plan and profile and alignment files of the sample set, and the presentation, were not used.
+
+For the observations above, we compared the source values behind all 71 observations with the PDF pages and worksheet cells, and they were read correctly. This confirms the reading and the arithmetic. It does not confirm the engineering judgement: a highway engineer has not yet reviewed the list, and some differences may have a valid reason.
 
 The planted errors were written by the same team as the rules. The result shows that each rule works; it does not predict the detection rate on another DPR.
 
@@ -100,7 +102,7 @@ While reading the sample set by hand we also saw errors that the software does n
 ## 7. Limitations
 
 - Scanned pages are not read. OCR is needed for them.
-- Drawings are not interpreted. Only their text is searched.
+- Drawings are not interpreted. Only their text is searched, and the plan and profile is not compared with the schedules.
 - The pavement and quantity checks expect the usual NHAI schedule layout and common sheet names. A different layout can make a check skip silently instead of reporting an error.
 - The checks use the values saved in the workbook and do not recalculate formulas.
 - Compliance with IRC codes is checked only where the project documents themselves state the requirement.
