@@ -54,6 +54,7 @@ class Session:
 
 
 LOCAL = Session(DATA)
+sample_result: dict = {}        # public demo: the sample's review is the same for everyone, so it runs once
 sessions: dict[str, Session] = {}
 reviewing = threading.Semaphore(int(os.environ.get("DPR_PARALLEL", "1")))     # the server's memory limits parallel reviews
 
@@ -118,6 +119,8 @@ def run_review(v: Session, folder: Path) -> None:
                              [{"name": b.name, "label": LABELS[b.kind], "path": b.path,
                                "pages": sum(s.visible for s in b.sheets.values())} for b in project.books]
         state["findings"] = findings
+        if PUBLIC and folder == SAMPLE:
+            sample_result.update(findings=findings, documents=state["documents"])
         save(v)
     except Exception as e:      # shown to the user; the server keeps running
         traceback.print_exc()
@@ -142,6 +145,10 @@ def start_review(v: Session, folder: Path) -> dict:
 
 @app.post("/api/review/sample")
 def review_sample(v: Session = Depends(current)):
+    if sample_result and not v.state["running"]:
+        v.state.update(json.loads(json.dumps(sample_result)), error="", step="")    # a fresh copy for this visitor
+        v.project = None
+        return {"started": True}
     return start_review(v, SAMPLE)
 
 
