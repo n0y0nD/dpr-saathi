@@ -55,7 +55,7 @@ class Session:
 
 LOCAL = Session(DATA)
 sessions: dict[str, Session] = {}
-reviewing = threading.Semaphore(2 if PUBLIC else 1)     # the server's memory limits parallel reviews
+reviewing = threading.Semaphore(int(os.environ.get("DPR_PARALLEL", "1")))     # the server's memory limits parallel reviews
 
 
 def tidy() -> None:

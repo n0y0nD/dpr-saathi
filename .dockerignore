@@ -1,0 +1,8 @@
+data
+output
+models
+submission
+.venv
+.git
+**/__pycache__
+web/road/node_modules
