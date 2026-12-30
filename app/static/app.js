@@ -24,8 +24,15 @@ function notice(text, error = false) {
   $("notice").classList.toggle("error", error);
 }
 
+// A random id that keeps this visitor's review apart from others on the public demo. Not personal data.
+const sid = (() => {
+  const make = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  try { return localStorage.dprSid || (localStorage.dprSid = make()); } catch { return make(); }
+})();
+const api = (url) => url + (url.includes("?") ? "&" : "?") + "s=" + sid;
+
 async function call(url, options) {
-  const r = await fetch(url, options);
+  const r = await fetch(api(url), options);
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "The request failed.");
   return r.json();
 }
@@ -39,6 +46,8 @@ async function refresh() {
   data = await call("/api/state");
   for (const id of ["upload", "again", "drop", "sample"]) $(id).disabled = data.running;
   $("sample").hidden = !data.sample;
+  $("export").href = api("/api/export.xlsx");
+  if (data.public) for (const p of document.querySelectorAll(".public")) p.hidden = false;
   $("open").hidden = !data.findings.length;
   if (data.running) {
     $("step").textContent = data.step;
@@ -130,8 +139,8 @@ function evidence(f, e, i, value) {
   const url = `/api/evidence/${f.id}/${i}`;
   const box = el("div");
   const fig = el("figure", {}, el("figcaption", {}, el("b", {}, docLabel(e.doc)), value ? el("strong", {}, value) : null,
-    el("span", {}, e.where, e.page ? ". " : "", e.page ? el("a", { href: `${url}.png?full=1`, target: "_blank", rel: "noopener" }, "Open full page") : "")), box);
-  if (e.page) box.append(el("img", { src: `${url}.png`, alt: `${e.where}: ${e.value}`, loading: "lazy" }));
+    el("span", {}, e.where, e.page ? ". " : "", e.page ? el("a", { href: api(`${url}.png?full=1`), target: "_blank", rel: "noopener" }, "Open full page") : "")), box);
+  if (e.page) box.append(el("img", { src: api(`${url}.png`), alt: `${e.where}: ${e.value}`, loading: "lazy" }));
   else {
     box.className = "cells";
     box.append(el("p", { className: "quiet" }, "Opening the sheet"));

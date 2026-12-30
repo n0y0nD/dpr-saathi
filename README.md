@@ -43,6 +43,10 @@ To run the checks without the browser app:
 .venv\Scripts\python -m engine.run path\to\folder
 ```
 
+### Public demo
+
+`deploy/huggingface` has the two files of a Hugging Face Space (Docker). The Space builds this repository with `DPR_PUBLIC=1`: each visitor gets an own review that is deleted after an hour, "Check sample project" uses an invented project (`app/demo.py`), uploads are limited to 40 MB a file and the AI query is off.
+
 ### Optional AI model
 
 Put a [llama.cpp](https://github.com/ggml-org/llama.cpp) build in `models/llama/` and a GGUF model in `models/`. The default is `Qwen3-4B-Q4_K_M.gguf`. Other settings:
@@ -80,6 +84,7 @@ The values shown in the 3D road are invented examples.
 | `engine/report` | Excel register |
 | `rules/rules.json` | Tolerances, IRC limits and requirement references |
 | `app` | Browser app |
+| `deploy/huggingface` | Files for the public demo on Hugging Face |
 | `web/road` | Source of the 3D road on the home page (three.js) |
 | `art` | Blender script that makes the home page film |
 | `docs` | Technical documentation |

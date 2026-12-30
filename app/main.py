@@ -1,8 +1,15 @@
-"""DPR Saathi web app. Start with:  python -m app.main"""
+"""DPR Saathi web app. Start with:  python -m app.main
+
+Set DPR_PUBLIC=1 to run it as a public demo: every visitor then gets an own review that is
+deleted after an hour, the sample is an invented project, uploads are smaller and the AI is off.
+"""
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
+import time
 import shutil
 import threading
 import traceback
@@ -11,7 +18,7 @@ from pathlib import Path
 
 import pymupdf
 import uvicorn
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -24,29 +31,72 @@ from engine.run import files_in, load, review
 
 ROOT = Path(__file__).parents[1]
 DATA = ROOT / "data"
-UPLOADS = DATA / "uploads"
-SAMPLE = DATA / "raw"
+PUBLIC = os.environ.get("DPR_PUBLIC") == "1"
+SAMPLE = DATA / ("demo" if PUBLIC else "raw")
 SAVED = DATA / "last_review.json"
 ALLOWED = {".pdf", ".xlsx", ".xlsm"}
 EXPECTED = [LABELS[k] for k in ("schedule_a", "schedule_b", "schedule_c", "schedule_d", "tcs_schedule",
                                 "main_report", "pavement_report", "cost_estimate", "plan_profile", "furniture_drawing", "curve_report")]
-MAX_MB = 600        # drawing sets with photographs are large
-
-state: dict = {"running": False, "step": "", "error": "", "findings": [], "documents": []}
-project = None
-lock = threading.Lock()
+MAX_MB = 40 if PUBLIC else 600         # per file; drawing sets with photographs are large
+MAX_TOTAL_MB = 120 if PUBLIC else 4000
+IDLE_S = 3600                           # public demo: a visitor's review is deleted after an hour without use
 
 
-def save() -> None:
+class Session:
+    """One visitor's review. On a laptop there is only one."""
+
+    def __init__(self, folder: Path):
+        self.state: dict = {"running": False, "step": "", "error": "", "findings": [], "documents": []}
+        self.project = None
+        self.folder = folder
+        self.used = time.time()
+        self.lock = threading.Lock()
+
+
+LOCAL = Session(DATA)
+sessions: dict[str, Session] = {}
+reviewing = threading.Semaphore(2 if PUBLIC else 1)     # the server's memory limits parallel reviews
+
+
+def tidy() -> None:
+    for sid, s in list(sessions.items()):
+        if time.time() - s.used > IDLE_S and not s.state["running"]:
+            sessions.pop(sid, None)
+            shutil.rmtree(s.folder, ignore_errors=True)
+
+
+def current(s: str = "") -> Session:
+    """The visitor's review, named by the random id the page sends as ?s=."""
+    if not PUBLIC:
+        return LOCAL
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", s):
+        raise HTTPException(400, "Reload the page.")
+    if s not in sessions:
+        tidy()
+        if len(sessions) >= 300:
+            raise HTTPException(503, "Too many visitors right now. Try again in a few minutes.")
+        sessions[s] = Session(DATA / "sessions" / s)
+    sessions[s].used = time.time()
+    return sessions[s]
+
+
+def save(v: Session) -> None:
+    if PUBLIC:      # nothing of a visitor is kept on disk beyond the session
+        return
     DATA.mkdir(exist_ok=True)
-    SAVED.write_text(json.dumps({"findings": state["findings"], "documents": state["documents"]}, ensure_ascii=False), "utf8")
+    SAVED.write_text(json.dumps({"findings": v.state["findings"], "documents": v.state["documents"]}, ensure_ascii=False), "utf8")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if SAVED.exists():
-        state.update(json.loads(SAVED.read_text("utf8")))
-    local_llm.start()
+    if PUBLIC:
+        from app.demo import make_demo
+        shutil.rmtree(DATA / "sessions", ignore_errors=True)
+        make_demo(SAMPLE)
+    else:
+        if SAVED.exists():
+            LOCAL.state.update(json.loads(SAVED.read_text("utf8")))
+        local_llm.start()
     yield
     local_llm.stop()
 
@@ -54,12 +104,13 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="DPR Saathi", lifespan=lifespan)
 
 
-def run_review(folder: Path) -> None:
-    global project
+def run_review(v: Session, folder: Path) -> None:
+    state = v.state
     try:
         def progress(text):
             state["step"] = text
-        project = load(files_in(folder), progress)
+        v.project = load(files_in(folder), progress)
+        project = v.project
         findings = [f.to_dict() for f in review(project, progress)]
         state["documents"] = [{"name": d.name, "label": LABELS.get(d.kind, d.kind), "path": d.path, "pages": len(d.pages),
                                "scanned": len(d.scanned)}
@@ -67,37 +118,42 @@ def run_review(folder: Path) -> None:
                              [{"name": b.name, "label": LABELS[b.kind], "path": b.path,
                                "pages": sum(s.visible for s in b.sheets.values())} for b in project.books]
         state["findings"] = findings
-        save()
+        save(v)
     except Exception as e:      # shown to the user; the server keeps running
         traceback.print_exc()
         state["error"] = f"The review stopped: {e}"
     finally:
         state["running"] = False
+        reviewing.release()
 
 
-def start_review(folder: Path) -> dict:
-    with lock:
-        if state["running"]:
+def start_review(v: Session, folder: Path) -> dict:
+    with v.lock:
+        if v.state["running"]:
             raise HTTPException(409, "A review is already running.")
         if not folder.exists() or not files_in(folder):
             raise HTTPException(400, "No PDF or Excel files found.")
-        state.update(running=True, error="", step="Starting")
-    threading.Thread(target=run_review, args=(folder,), daemon=True).start()
+        if not reviewing.acquire(blocking=False):
+            raise HTTPException(409, "Another review is running on this server. Try again in a minute.")
+        v.state.update(running=True, error="", step="Starting")
+    threading.Thread(target=run_review, args=(v, folder), daemon=True).start()
     return {"started": True}
 
 
 @app.post("/api/review/sample")
-def review_sample():
-    return start_review(SAMPLE)
+def review_sample(v: Session = Depends(current)):
+    return start_review(v, SAMPLE)
 
 
 @app.post("/api/review/upload")
-async def review_upload(files: list[UploadFile]):
-    if state["running"]:
+async def review_upload(files: list[UploadFile], v: Session = Depends(current)):
+    if v.state["running"]:
         raise HTTPException(409, "A review is already running.")
-    new = DATA / "uploads_new"      # every file is checked before the previous upload is replaced
+    uploads = v.folder / "uploads"
+    new = v.folder / "uploads_new"      # every file is checked before the previous upload is replaced
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(parents=True)
+    total = 0
     for f in files:
         name = re.sub(r"[^\w\-. ()&–]", "_", Path(f.filename or "file").name)
         if Path(name).suffix.lower() not in ALLOWED:
@@ -106,25 +162,32 @@ async def review_upload(files: list[UploadFile]):
         with (new / name).open("wb") as out:
             while part := await f.read(4 * 1024 * 1024):
                 size += len(part)
+                total += len(part)
                 if size > MAX_MB * 1024 * 1024:
+                    shutil.rmtree(new, ignore_errors=True)
                     raise HTTPException(400, f"{name} is larger than {MAX_MB} MB.")
+                if total > MAX_TOTAL_MB * 1024 * 1024:
+                    shutil.rmtree(new, ignore_errors=True)
+                    raise HTTPException(400, f"The files are larger than {MAX_TOTAL_MB} MB together.")
                 out.write(part)
-    shutil.rmtree(UPLOADS, ignore_errors=True)
-    new.rename(UPLOADS)
-    return start_review(UPLOADS)
+    shutil.rmtree(uploads, ignore_errors=True)
+    new.rename(uploads)
+    return start_review(v, uploads)
 
 
 @app.get("/api/state")
-def get_state():
+def get_state(v: Session = Depends(current)):
+    state = v.state
     return {**{k: state[k] for k in ("running", "step", "error", "findings")},
             "documents": [{k: d.get(k, 0) for k in ("name", "label", "pages", "scanned")} for d in state["documents"]],
             "missing": sorted(set(EXPECTED) - {d["label"] for d in state["documents"]}) if state["documents"] else [],
             "sample": SAMPLE.exists(),
-            "ai": "ready" if local_llm.ready() else "starting" if local_llm.available() else "off"}
+            "ai": "off" if PUBLIC else "ready" if local_llm.ready() else "starting" if local_llm.available() else "off",
+            "public": PUBLIC, "max_mb": MAX_MB}
 
 
-def get_finding(fid: str) -> dict:
-    f = next((f for f in state["findings"] if f["id"] == fid), None)
+def get_finding(v: Session, fid: str) -> dict:
+    f = next((f for f in v.state["findings"] if f["id"] == fid), None)
     if not f:
         raise HTTPException(404, "Observation not found.")
     return f
@@ -136,32 +199,32 @@ class Decision(BaseModel):
 
 
 @app.post("/api/findings/{fid}")
-def decide(fid: str, d: Decision):
+def decide(fid: str, d: Decision, v: Session = Depends(current)):
     if d.status not in ("Accepted by officer", "Rejected by officer", "Pending officer review"):
         raise HTTPException(400, "Unknown status.")
-    f = get_finding(fid)
+    f = get_finding(v, fid)
     f["status"], f["remark"] = d.status, d.remark[:1000]
-    save()
+    save(v)
     return f
 
 
-def document_path(name: str) -> str:
-    doc = next((d for d in state["documents"] if d["name"] == name), None)
+def document_path(v: Session, name: str) -> str:
+    doc = next((d for d in v.state["documents"] if d["name"] == name), None)
     if not doc or not Path(doc["path"]).exists():
         raise HTTPException(404, "Source document is not available.")
     return doc["path"]
 
 
 @app.get("/api/evidence/{fid}/{n}.png")
-def evidence_image(fid: str, n: int, full: bool = False):
+def evidence_image(fid: str, n: int, full: bool = False, v: Session = Depends(current)):
     """The PDF page with the source row marked. Cropped unless full=1."""
-    f = get_finding(fid)
+    f = get_finding(v, fid)
     if not 0 <= n < len(f["evidence"]):
         raise HTTPException(404)
     e = f["evidence"][n]
     if not e["page"]:
         raise HTTPException(404)
-    with pymupdf.open(document_path(e["doc"])) as doc:
+    with pymupdf.open(document_path(v, e["doc"])) as doc:
         page = doc[e["page"] - 1]
         clip = None
         if e["bbox"]:
@@ -184,16 +247,15 @@ def evidence_image(fid: str, n: int, full: bool = False):
 
 
 @app.get("/api/evidence/{fid}/{n}.json")
-def evidence_cells(fid: str, n: int):
+def evidence_cells(fid: str, n: int, v: Session = Depends(current)):
     """The worksheet cells around the source cell."""
-    global project
-    f = get_finding(fid)
+    f = get_finding(v, fid)
     if not 0 <= n < len(f["evidence"]) or not f["evidence"][n]["sheet"]:
         raise HTTPException(404)
     e = f["evidence"][n]
-    if project is None or not any(b.name == e["doc"] for b in project.books):
-        project = load([document_path(e["doc"])])
-    sheet = next(b for b in project.books if b.name == e["doc"]).sheets[e["sheet"]]
+    if v.project is None or not any(b.name == e["doc"] for b in v.project.books):
+        v.project = load([document_path(v, e["doc"])])
+    sheet = next(b for b in v.project.books if b.name == e["doc"]).sheets[e["sheet"]]
     col, row = re.match(r"([A-Z]+)(\d+)", e["cell"]).groups()
     target = 0
     for c in col:
@@ -214,9 +276,9 @@ def evidence_cells(fid: str, n: int):
 
 
 @app.post("/api/findings/{fid}/draft")
-def draft(fid: str):
-    f = get_finding(fid)
-    if not local_llm.ready():
+def draft(fid: str, v: Session = Depends(current)):
+    f = get_finding(v, fid)
+    if PUBLIC or not local_llm.ready():
         raise HTTPException(503, "The local AI model is not running. The checks work without it.")
     try:
         result = local_llm.draft_query(f)
@@ -224,20 +286,21 @@ def draft(fid: str):
         raise HTTPException(502, f"The local AI model did not answer: {e}")
     if result["ok"]:
         f["ai_note"] = result["text"]
-        save()
+        save(v)
     return result
 
 
 @app.get("/api/export.xlsx")
-def export():
-    if not state["findings"]:
+def export(v: Session = Depends(current)):
+    if not v.state["findings"]:
         raise HTTPException(400, "Run a review first.")
-    out = DATA / "DPR_observations.xlsx"
-    write_excel(state["findings"], str(out))
+    v.folder.mkdir(parents=True, exist_ok=True)
+    out = v.folder / "DPR_observations.xlsx"
+    write_excel(v.state["findings"], str(out))
     return FileResponse(out, filename=out.name)
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8090)
+    uvicorn.run(app, host=os.environ.get("DPR_HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8090")))
