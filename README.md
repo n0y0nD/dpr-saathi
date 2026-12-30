@@ -4,6 +4,8 @@ DPR Saathi checks the documents of a highway Detailed Project Report (DPR) again
 
 Built for NHAI Innovation Hackathon 8.0.
 
+**Live demo:** https://dpr-saathi.onrender.com (free server: the first visit after a quiet spell can take about a minute to start). The demo uses an invented project, not real DPR data.
+
 ## What it does
 
 - Reads PDF schedules and reports, plan and profile drawings, the Excel cost estimate and the curve report.
